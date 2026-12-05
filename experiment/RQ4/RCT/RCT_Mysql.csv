@@ -1,0 +1,8 @@
+Variant,Unique bugs,Covered risk-region branches,Bug difference vs Full RAS,Branch difference vs Full RAS,Branches as percent of Full RAS,Checkpoint (minutes),Target branches total,Risk regions hit,Risk regions total
+R,18,2180,-3,-469,82.3,1440,4602,803,1445
+C,16,1970,-5,-679,74.4,1440,4602,750,1445
+T,15,1820,-6,-829,68.7,1440,4602,684,1445
+R+C,20,2450,-1,-199,92.5,1440,4602,906,1445
+R+T,19,2320,-2,-329,87.6,1440,4602,864,1445
+C+T,18,2190,-3,-459,82.7,1440,4602,824,1445
+Full RAS,21,2649,0,0,100.0,1440,4602,949,1445

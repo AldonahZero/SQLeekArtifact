@@ -218,6 +218,25 @@ maybe_recover_server() {
   record_server_restart "$checkpoint_min" "$seed_time" "$seed_name" "$seed" "$exit_code" "restart_ok"
 }
 
+compact_postgres_profiles() {
+  [[ "$DBMS" == "postgres" ]] || return 0
+  local cumulative="$PROFILE_DIR/rq2_cumulative.profdata"
+  local next="$PROFILE_DIR/rq2_cumulative.next.profdata"
+  shopt -s nullglob
+  local raw_profiles=("$PROFILE_DIR"/*.profraw)
+  if [[ ${#raw_profiles[@]} -eq 0 ]]; then
+    shopt -u nullglob
+    return 0
+  fi
+  local inputs=()
+  [[ -s "$cumulative" ]] && inputs+=("$cumulative")
+  inputs+=("${raw_profiles[@]}")
+  "$LLVM_PROFDATA_BIN" merge -sparse "${inputs[@]}" -o "$next"
+  mv "$next" "$cumulative"
+  rm -f "${raw_profiles[@]}"
+  shopt -u nullglob
+}
+
 run_dbms_seed() {
   local checkpoint_min="$1"
   local seed_time="$2"
@@ -228,6 +247,9 @@ run_dbms_seed() {
   local rc=$?
   set -e
   maybe_recover_server "$checkpoint_min" "$seed_time" "$seed_name" "$seed" "$rc"
+  if [[ "$DBMS" == "postgres" && $((DBMS_SEED_INDEX % 100)) -eq 0 ]]; then
+    compact_postgres_profiles
+  fi
 }
 
 snapshot_coverage() {
@@ -251,13 +273,21 @@ snapshot_coverage() {
     "$LLVM_COV_BIN" export -format=text "$BINARY" -instr-profile="${prefix}.profdata" > "${prefix}.cov.json"
     "$LLVM_COV_BIN" report "$BINARY" -instr-profile="${prefix}.profdata" > "${prefix}.report.txt"
   fi
+  if [[ "$DBMS" == "postgres" ]]; then
+    cp "${prefix}.profdata" "$PROFILE_DIR/rq2_cumulative.profdata"
+    find "$PROFILE_DIR" -maxdepth 1 -type f -name '*.profraw' -delete
+  fi
   printf 'seed_count\t%s\nprofile_count\t%s\n' "$seed_count" "${#profiles[@]}" > "${prefix}.meta.tsv"
 }
 
 flush_server_for_profile() {
-  if [[ "${RQ2_REPLAY_FLUSH_SERVER_AT_CHECKPOINT:-0}" != "1" || "$DBMS" != "mysql" ]]; then
+  if [[ "${RQ2_REPLAY_FLUSH_SERVER_AT_CHECKPOINT:-0}" != "1" ]]; then
     return 0
   fi
+  case "$DBMS" in
+    mysql|postgres) ;;
+    *) return 0 ;;
+  esac
   terminate_server
   if ! reset_server "checkpoint"; then
     echo "checkpoint server reset failed while flushing LLVM profiles" >&2

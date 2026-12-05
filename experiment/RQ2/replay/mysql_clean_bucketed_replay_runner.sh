@@ -159,7 +159,6 @@ start_server() {
     --pid-file=/tmp/rq2_mysql.pid \
     --log-error="$OUT_DIR/${RUN_ID}.mysqld.log" \
     --skip-networking=0 \
-    --mysqlx=0 \
     --disable-log-bin \
     --user=root >> "$OUT_DIR/${RUN_ID}.mysqld.stdout" 2>&1 &
   echo $! > /tmp/rq2_mysql.pid
