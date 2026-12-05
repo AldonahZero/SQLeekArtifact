@@ -1,58 +1,60 @@
-| DBMS | Bug ID | Status | Component | Bug Type |
-|---|---|---|---|---|
-| PostgreSQL | #194xx | Fixed | executor | SEGV |
-| PostgreSQL | #194xx | Fixed | optimizer/plan | AF |
-| PostgreSQL | #195xx | Confirmed | pl/plpgsql | SEGV |
-| MySQL | S32775xx | Confirmed | Query Optimizer | NPD |
-| MySQL | S32775xx | Fixed | sql_union | SEGV |
-| MySQL | S36169xx | Fixed | decimal | SEGV |
-| MySQL | S32775xx | Fixed | Query Optimizer | SEGV |
-| MySQL | S32775xx | Confirmed | sql_union | NPD |
-| MySQL | S30198xx | Confirmed | sql_string | SEGV |
-| MySQL | S36169xx | Fixed | item_geofunc | SEGV |
-| MySQL | S30198xx | Fixed | item_timefunc | SEGV |
-| MySQL | S30198xx | Fixed | decimal | SEGV |
-| MySQL | S32775xx | Confirmed | Query Optimizer | NPD |
-| MySQL | S32775xx | Confirmed | Query Optimizer | NPD |
-| MySQL | S32775xx | Confirmed | item_timefunc | SEGV |
-| MySQL | S32775xx | Fixed | DDL/Field_time | NPD |
-| MySQL | S32775xx | Fixed | DDL/Field_time | NPD |
-| MySQL | S32775xx | Fixed | JSON Duality View | SEGV |
-| MySQL | S32775xx | Fixed | JSON Duality View | NPD |
-| MySQL | S32775xx | Fixed | JSON Duality View | NPD |
-| MySQL | S32775xx | Fixed | JSON Duality View | HBOF |
-| MySQL | S32775xx | Fixed | sp | HBOF |
-| MySQL | S32775xx | Fixed | MySQL Client | OOBR |
-| MySQL | S32775xx | Fixed | MySQL Client | OOBR |
-| MariaDB | MDEV-399xx | Confirmed | Optimizer - Window functions | SEGV |
-| MariaDB | MDEV-399xx | Reported | Server | SEGV |
-| MariaDB | MDEV-399xx | Confirmed | Optimizer | NPD |
-| MariaDB | MDEV-399xx | Fixed | GIS | NPD |
-| MariaDB | MDEV-399xx | Confirmed | Optimizer - CTE | SEGV |
-| MariaDB | MDEV-399xx | Fixed | Server | SEGV |
-| MariaDB | MDEV-399xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-399xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-398xx | Reported | Server | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-398xx | Reported | Server | SEGV |
-| MariaDB | MDEV-398xx | Reported | Server | BOF |
-| MariaDB | MDEV-398xx | Reported | Server | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Data Manipulation | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Server | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV |
-| MariaDB | MDEV-398xx | Confirmed | Server | SEGV |
-| MonetDB | #79xx | Confirmed | gdk | NPD |
-| MonetDB | #79xx | Confirmed | gdk | NPD |
-| MonetDB | #79xx | Confirmed | sql/backends | NPD |
-| MonetDB | #79xx | Confirmed | sql/backends | NPD |
-| MonetDB | #79xx | Confirmed | sql/backends | SEGV |
-| MonetDB | #79xx | Confirmed | sql/server | SEGV |
-| MonetDB | #79xx | Confirmed | sql/server | SEGV |
-| MonetDB | #79xx | Confirmed | sql/server | SEGV |
-| MonetDB | #79xx | Confirmed | sql/server | SEGV |
-| MonetDB | #79xx | Confirmed | sql/server | AF |
-| MonetDB | #79xx | Confirmed | sql/server | IPD |
-| MonetDB | #79xx | Confirmed | sql/server | UAF |
-| MonetDB | #79xx | Confirmed | sql/common | SEGV |
+To preserve double-blind review, we will publish the full report links after acceptance.
+
+| DBMS | Bug ID | Status | Component | Bug Type | Report Link |
+|---|---|---|---|---|---|
+| PostgreSQL | #194xx | Fixed | executor | SEGV | [https://www.postgresql.org/message-id/194xx](https://www.postgresql.org/message-id/194xx) |
+| PostgreSQL | #194xx | Fixed | optimizer/plan | AF | [https://www.postgresql.org/message-id/194xx](https://www.postgresql.org/message-id/194xx) |
+| PostgreSQL | #195xx | Confirmed | pl/plpgsql | SEGV | [https://www.postgresql.org/message-id/195xx](https://www.postgresql.org/message-id/195xx) |
+| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | sql_union | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S36169xx | Fixed | decimal | SEGV | [https://bugs.mysql.com/bug.php?id=S36169xx](https://bugs.mysql.com/bug.php?id=S36169xx) |
+| MySQL | S32775xx | Fixed | Query Optimizer | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Confirmed | sql_union | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S30198xx | Confirmed | sql_string | SEGV | [https://bugs.mysql.com/bug.php?id=S30198xx](https://bugs.mysql.com/bug.php?id=S30198xx) |
+| MySQL | S36169xx | Fixed | item_geofunc | SEGV | [https://bugs.mysql.com/bug.php?id=S36169xx](https://bugs.mysql.com/bug.php?id=S36169xx) |
+| MySQL | S30198xx | Fixed | item_timefunc | SEGV | [https://bugs.mysql.com/bug.php?id=S30198xx](https://bugs.mysql.com/bug.php?id=S30198xx) |
+| MySQL | S30198xx | Fixed | decimal | SEGV | [https://bugs.mysql.com/bug.php?id=S30198xx](https://bugs.mysql.com/bug.php?id=S30198xx) |
+| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Confirmed | item_timefunc | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | JSON Duality View | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | JSON Duality View | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | JSON Duality View | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | JSON Duality View | HBOF | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | sp | HBOF | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | MySQL Client | OOBR | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Fixed | MySQL Client | OOBR | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MariaDB | MDEV-399xx | Confirmed | Optimizer - Window functions | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Reported | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Confirmed | Optimizer | NPD | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Fixed | GIS | NPD | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Confirmed | Optimizer - CTE | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Fixed | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-399xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
+| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Reported | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Reported | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Reported | Server | BOF | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Reported | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Data Manipulation | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Optimizer | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MariaDB | MDEV-398xx | Confirmed | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-398xx](https://jira.mariadb.org/browse/MDEV-398xx) |
+| MonetDB | #79xx | Confirmed | gdk | NPD | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | gdk | NPD | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/backends | NPD | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/backends | NPD | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/backends | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | AF | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | IPD | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/server | UAF | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |
+| MonetDB | #79xx | Confirmed | sql/common | SEGV | [https://github.com/MonetDB/MonetDB/issues/79xx](https://github.com/MonetDB/MonetDB/issues/79xx) |

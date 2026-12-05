@@ -36,6 +36,7 @@ done
 mkdir -p "$OUT_DIR" "$PROFILE_BASE_DIR" "$DATA_BASE_DIR" /workspace/logs
 RUN_STAMP=${RQ2_RUN_STAMP:-$(date -u +%Y%m%d_%H%M%S)_$$}
 PROFILE_DIR="$PROFILE_BASE_DIR/${RUN_ID}_${RUN_STAMP}"
+export RQ2_RUN_ID="$RUN_ID"
 mkdir -p "$PROFILE_DIR"
 chmod 0777 "$PROFILE_BASE_DIR" "$PROFILE_DIR"
 export LLVM_PROFILE_FILE="${RQ2_LLVM_PROFILE_FILE:-$PROFILE_DIR/%p-%m.profraw}"
@@ -67,6 +68,10 @@ for line in config.read_text(encoding='utf-8').splitlines():
         line = f'PORT = {port}'
     elif section == '[dsnForFuzzer]' and stripped.startswith('ResetScriptLevel1='):
         line = f'ResetScriptLevel1=/workspace/scripts/reset_lv1.sh {port} {mserver_dir}/ > /dev/null 2> /dev/null'
+    elif section == '[dsnForFuzzer]' and stripped.startswith('ResetStmtsCheck='):
+        line = 'ResetStmtsCheck=set schema sys % drop schema test cascade * create schema test % set schema test %'
+    elif section == '[dsnForFuzzer]' and stripped.startswith('ResetTimeoutLevel1='):
+        line = 'ResetTimeoutLevel1=30000'
     out.append(line)
 config.write_text('\n'.join(out) + '\n', encoding='utf-8')
 seed_script = """#!/usr/bin/env bash
@@ -163,30 +168,33 @@ record_restart() {
 }
 
 stop_server() {
-  local pid=""
+  local pid="" state=""
   if [[ -f "/tmp/${RUN_ID}.pid" ]]; then
     pid="$(cat "/tmp/${RUN_ID}.pid" 2>/dev/null || true)"
   fi
   if [[ -n "$pid" ]]; then
-    kill -TERM "$pid" >/dev/null 2>&1 || true
-  else
-    pkill -TERM -x "$PROC_NAME" >/dev/null 2>&1 || true
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    [[ -n "$state" && "$state" != Z* ]] && kill -TERM "$pid" >/dev/null 2>&1 || true
   fi
   for _ in $(seq 1 600); do
     local alive=0
-    if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
-      alive=1
+    if [[ -n "$pid" ]]; then
+      state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+      [[ -n "$state" && "$state" != Z* ]] && alive=1
     fi
-    if pgrep -x "$PROC_NAME" >/dev/null 2>&1; then
-      alive=1
-    fi
+    local other_pid other_state
+    while read -r other_pid; do
+      [[ -n "$other_pid" ]] || continue
+      other_state="$(ps -o stat= -p "$other_pid" 2>/dev/null | tr -d ' ' || true)"
+      [[ -n "$other_state" && "$other_state" != Z* ]] && alive=1
+    done < <(pgrep -x "$PROC_NAME" 2>/dev/null || true)
     [[ "$alive" -eq 0 ]] && break
     sleep 0.5
   done
-  if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
-    kill -KILL "$pid" >/dev/null 2>&1 || true
+  if [[ -n "$pid" ]]; then
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    [[ -n "$state" && "$state" != Z* ]] && kill -KILL "$pid" >/dev/null 2>&1 || true
   fi
-  pkill -KILL -x "$PROC_NAME" >/dev/null 2>&1 || true
   rm -f "/tmp/${RUN_ID}.pid"
   for _ in $(seq 1 10); do
     if ! LD_LIBRARY_PATH="$CLIENT_LD_LIBRARY_PATH" "$MCLIENT" -p "$PORT" < /dev/null >/dev/null 2>&1; then
@@ -198,10 +206,18 @@ stop_server() {
 }
 
 server_alive() {
-  if [[ -f "/tmp/${RUN_ID}.pid" ]] && kill -0 "$(cat "/tmp/${RUN_ID}.pid")" >/dev/null 2>&1; then
-    return 0
+  local pid state
+  if [[ -f "/tmp/${RUN_ID}.pid" ]]; then
+    pid="$(cat "/tmp/${RUN_ID}.pid" 2>/dev/null || true)"
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    [[ -n "$state" && "$state" != Z* ]] && return 0
   fi
-  pgrep -x "$PROC_NAME" >/dev/null 2>&1
+  while read -r pid; do
+    [[ -n "$pid" ]] || continue
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    [[ -n "$state" && "$state" != Z* ]] && return 0
+  done < <(pgrep -x "$PROC_NAME" 2>/dev/null || true)
+  return 1
 }
 
 wait_monetdb() {
@@ -230,6 +246,10 @@ start_server_once() {
     >> "$OUT_DIR/${RUN_ID}.mserver.log" 2>&1 &
   echo $! > "/tmp/${RUN_ID}.pid"
   wait_monetdb
+  printf 'CREATE SCHEMA test;\nSET SCHEMA test;\n' | env LD_LIBRARY_PATH="$CLIENT_LD_LIBRARY_PATH" "$MCLIENT" -p "$PORT" >/dev/null 2>&1 || true
+  local server_pid
+  server_pid="$(pgrep -x "$PROC_NAME" 2>/dev/null | head -1 || true)"
+  [[ -n "$server_pid" ]] && echo "$server_pid" > "/tmp/${RUN_ID}.pid"
 }
 
 start_server() {
