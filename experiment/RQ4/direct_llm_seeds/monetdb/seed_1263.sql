@@ -1,0 +1,1 @@
+CREATE TABLE t13 (val INT); INSERT INTO t13 VALUES (10), (20), (30); SELECT val, val * 1.5 AS calc FROM t13;

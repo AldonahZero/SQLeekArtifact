@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT); INSERT INTO t1 VALUES (1), (2), (3); SELECT MAX(a), MIN(a), SUM(a), AVG(a) FROM t1;

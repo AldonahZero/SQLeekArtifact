@@ -1,0 +1,1 @@
+CREATE TABLE t21 (s VARCHAR(20)); INSERT INTO t21 VALUES ('hello'), ('world'); SELECT CONCAT(s, '!') FROM t21;

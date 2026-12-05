@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT); INSERT INTO t1 VALUES (1), (2), (3); SELECT a, CASE WHEN a = 1 THEN 'one' WHEN a = 2 THEN 'two' ELSE 'other' END FROM t1;

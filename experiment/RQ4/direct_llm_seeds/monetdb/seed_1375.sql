@@ -1,0 +1,1 @@
+CREATE TABLE t25 (x INT); INSERT INTO t25 VALUES (1), (2), (3); SELECT x, (SELECT COUNT(*) FROM t25 t2 WHERE t2.x <= t25.x) AS running_count FROM t25;

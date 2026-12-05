@@ -1,0 +1,1 @@
+CREATE TABLE t12 (x INT, y INT); INSERT INTO t12 VALUES (1, 2), (3, 4); SELECT x, y, x*y AS prod FROM t12;

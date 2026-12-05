@@ -1,0 +1,1 @@
+CREATE TABLE t25 (n INT); INSERT INTO t25 VALUES (1), (2), (3); SELECT n, n*n AS sq FROM t25;

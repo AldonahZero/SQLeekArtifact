@@ -1,0 +1,1 @@
+CREATE TABLE t23 (name VARCHAR(20), age INT); INSERT INTO t23 VALUES ('Alice', 30), ('Bob', 25); SELECT name FROM t23 WHERE age = (SELECT MAX(age) FROM t23);

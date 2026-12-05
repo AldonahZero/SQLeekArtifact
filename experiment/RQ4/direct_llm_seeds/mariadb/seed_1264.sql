@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a TEXT); INSERT INTO t1 VALUES ('long text data'); SELECT a FROM t1;

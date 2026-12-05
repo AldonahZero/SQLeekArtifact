@@ -1,0 +1,1 @@
+CREATE TABLE t12 (id INT, name VARCHAR(20)); INSERT INTO t12 VALUES (1, 'John'), (2, 'Jane'), (3, 'Jim'); CREATE VIEW v12 AS SELECT id, name FROM t12 WHERE name LIKE 'J%'; SELECT * FROM v12 ORDER BY id;

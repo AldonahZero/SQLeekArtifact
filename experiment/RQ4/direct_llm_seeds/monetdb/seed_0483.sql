@@ -1,0 +1,1 @@
+CREATE TABLE t8 (s VARCHAR(20)); INSERT INTO t8 VALUES ('hello'), ('world'); SELECT UPPER(s), LOWER(s), LENGTH(s) FROM t8;

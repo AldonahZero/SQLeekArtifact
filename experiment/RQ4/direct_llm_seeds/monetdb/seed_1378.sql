@@ -1,0 +1,1 @@
+CREATE TABLE t3 (id INT PRIMARY KEY, name VARCHAR(50)); INSERT INTO t3 VALUES (1, 'Alice'), (2, 'Bob'); SELECT name FROM t3 WHERE id = 1;

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (k INT, v INT); INSERT INTO t1 VALUES (1,1),(2,2); CREATE VIEW v1 AS SELECT k, v, (SELECT SUM(v) FROM t1 t2 WHERE t2.k = t1.k) AS total FROM t1; SELECT k, v, total FROM v1;

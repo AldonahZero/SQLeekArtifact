@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a BLOB); INSERT INTO t1 VALUES ('binary text'), (X'00010203'), (NULL); SELECT a FROM t1;

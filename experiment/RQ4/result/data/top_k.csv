@@ -1,0 +1,4 @@
+retention_rate,selected_commits,distinct_risk_regions,synthesis_validation
+0.05,19,32,15
+0.10,38,48,25
+0.20,76,51,46

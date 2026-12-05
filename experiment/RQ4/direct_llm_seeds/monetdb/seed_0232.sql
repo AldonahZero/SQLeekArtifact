@@ -1,0 +1,1 @@
+CREATE TABLE t7 (n INT); INSERT INTO t7 VALUES (1), (2), (3), (4); CREATE VIEW v7 AS SELECT n, CASE WHEN n % 2 = 0 THEN 'even' ELSE 'odd' END AS parity FROM t7; SELECT * FROM v7;

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a VARCHAR(10), b INT); INSERT INTO t1 VALUES ('x',1),('y',2); SELECT a, b, CONCAT(a,b), CONCAT_WS('-',a,b) FROM t1;

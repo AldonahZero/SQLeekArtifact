@@ -1,0 +1,1 @@
+CREATE TABLE t4 (n INT); INSERT INTO t4 VALUES (5), (10), (15); SELECT CAST(n AS VARCHAR(10)) || ' units' AS label FROM t4;

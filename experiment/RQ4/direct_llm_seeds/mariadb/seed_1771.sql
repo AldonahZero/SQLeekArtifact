@@ -1,0 +1,1 @@
+CREATE TABLE t21 (a INT, b VARCHAR(10)); INSERT INTO t21 VALUES (1,'one'),(2,'two'),(NULL,NULL); SELECT CONCAT(a,'-',b), IFNULL(a,0), COALESCE(b,'none') FROM t21;

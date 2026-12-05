@@ -1,0 +1,1 @@
+CREATE TABLE t8 (a INT, b INT); INSERT INTO t8 VALUES (1, 2), (3, 4); CREATE VIEW v8 AS SELECT a, b, a + b AS total FROM t8; SELECT total FROM v8;

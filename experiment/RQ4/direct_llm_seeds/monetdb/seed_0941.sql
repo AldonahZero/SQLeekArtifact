@@ -1,0 +1,1 @@
+CREATE TABLE t16 (id INT, val INT); INSERT INTO t16 VALUES (1, 100), (2, 200); SELECT id, val, (SELECT SUM(val) FROM t16) AS total FROM t16;

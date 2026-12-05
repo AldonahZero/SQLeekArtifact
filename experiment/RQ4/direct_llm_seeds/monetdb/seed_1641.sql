@@ -1,0 +1,1 @@
+CREATE TABLE t16 (id INT, amount DECIMAL(10,2)); INSERT INTO t16 VALUES (1, 10.50), (2, 20.75); CREATE VIEW v16 AS SELECT id, amount, amount * 1.1 AS increased FROM t16; SELECT * FROM v16;

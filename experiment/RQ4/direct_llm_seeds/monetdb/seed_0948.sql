@@ -1,0 +1,1 @@
+CREATE TABLE t23 (x INT); INSERT INTO t23 VALUES (10), (20); SELECT x, x * 2 AS double_x FROM t23 WHERE x > 10;

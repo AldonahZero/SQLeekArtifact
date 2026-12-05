@@ -1,0 +1,20 @@
+model: sentence-transformers/all-MiniLM-L6-v2
+revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+cache_dir: .model_cache
+max_seq_tokens: 256
+batch_size: 32
+top_k_ratio: 0.10
+field_budgets:
+  message: 600
+  diff_summary: 800
+  snippet: 600
+prototypes_version: v1
+title_patterns:
+  - 'fix|crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt|wrong result'
+diff_rules:
+  null: '\b(?:null|nullptr|isnull|is_null|unlikely_null)\b'
+  bounds: '\b(?:bounds|length|len|size|index|offset|limit)\b.*(?:[<>]=?|==|!=)|(?:[<>]=?|==|!=).*\b(?:bounds|length|len|size|index|offset|limit)\b'
+  assertion: '\b(?:assert|assertion|assertarg|assertstate|static_assert|dbug_assert|gdkassert)\b'
+  error_handling: '\b(?:ereport|elog|error|my_error|gdkerror|sql_error|throw|abort)\b|\bgoto\s+(?:fail|error|cleanup)\b'
+test_path: '(?:^|/)(?:test|tests|testing|regress|regression|mysql-test)(?:/|$)|(?:^|/)test_[^/]+$|[.]test$'
+snippet_context_lines: 1

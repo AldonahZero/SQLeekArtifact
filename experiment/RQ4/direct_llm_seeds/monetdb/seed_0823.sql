@@ -1,0 +1,1 @@
+CREATE TABLE t23 (x INT); INSERT INTO t23 VALUES (1), (2), (3); SELECT x, x + 1 AS next FROM t23;

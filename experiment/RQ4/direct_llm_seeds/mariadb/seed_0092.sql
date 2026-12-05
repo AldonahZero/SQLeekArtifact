@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c ENUM('a','b','c')); INSERT INTO t1 VALUES ('b'); SELECT c FROM t1;

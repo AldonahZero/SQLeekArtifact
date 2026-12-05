@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c INT); INSERT INTO t1 VALUES (10); SELECT IF(c > 5, 'big', 'small') FROM t1;

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (x INT, y INT); INSERT INTO t1 VALUES (1,2),(3,4); CREATE VIEW v1 AS SELECT x, y, (SELECT y FROM t1 t2 WHERE t2.x = t1.x) AS y2 FROM t1; SELECT x, y, y2, y + y2 AS sum_y FROM v1;

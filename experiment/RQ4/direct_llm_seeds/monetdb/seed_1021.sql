@@ -1,0 +1,1 @@
+CREATE TABLE t21 (n INT); INSERT INTO t21 VALUES (1), (2), (3); SELECT n, n % 2 AS parity FROM t21;

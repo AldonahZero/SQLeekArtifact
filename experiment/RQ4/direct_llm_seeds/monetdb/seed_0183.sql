@@ -1,0 +1,1 @@
+CREATE TABLE t8 (x INT); INSERT INTO t8 VALUES (5), (10); SELECT x, x * 2 AS double_x FROM t8;

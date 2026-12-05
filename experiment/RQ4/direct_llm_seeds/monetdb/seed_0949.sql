@@ -1,0 +1,1 @@
+CREATE TABLE t24 (a INT, b VARCHAR(10)); INSERT INTO t24 VALUES (1, 'one'), (2, 'two'); SELECT a, b FROM t24 WHERE b LIKE 't%';

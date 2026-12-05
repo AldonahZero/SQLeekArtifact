@@ -1,0 +1,1 @@
+CREATE TABLE t14 (id INT, val DOUBLE); INSERT INTO t14 VALUES (1, 1.1), (2, 2.2); SELECT id, ROUND(val, 1) AS rounded FROM t14;

@@ -1,0 +1,1 @@
+CREATE TABLE t8 (id INT, name VARCHAR(10)); INSERT INTO t8 VALUES (1, 'a'), (2, 'b'); CREATE VIEW v8 AS SELECT id, name FROM t8 WHERE id IN (SELECT id FROM t8 WHERE name = 'a'); SELECT * FROM v8;

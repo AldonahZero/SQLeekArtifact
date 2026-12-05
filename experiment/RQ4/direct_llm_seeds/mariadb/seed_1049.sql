@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c VARCHAR(50)); INSERT INTO t1 VALUES ('  spaced  '); SELECT c FROM t1;

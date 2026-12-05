@@ -1,0 +1,1 @@
+CREATE TABLE t19 (name VARCHAR(10), score INT); INSERT INTO t19 VALUES ('A', 90), ('B', 80); SELECT name FROM t19 WHERE score = (SELECT MAX(score) FROM t19);

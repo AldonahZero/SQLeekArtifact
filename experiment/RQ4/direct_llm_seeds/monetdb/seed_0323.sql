@@ -1,0 +1,1 @@
+CREATE TABLE t23 (x INT, y INT); INSERT INTO t23 VALUES (1, 2), (3, 4); SELECT x, y FROM t23 WHERE x + y > 3;

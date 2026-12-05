@@ -1,0 +1,1 @@
+CREATE TABLE t8 (a INT, b INT); INSERT INTO t8 VALUES (1,1),(2,2); CREATE VIEW v8 AS SELECT a, (SELECT b FROM t8 AS t8_sub WHERE t8_sub.a = t8.a AND t8_sub.b = t8.b) AS b_match FROM t8; SELECT * FROM v8;

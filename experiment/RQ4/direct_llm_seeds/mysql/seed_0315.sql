@@ -1,0 +1,1 @@
+CREATE TABLE t5 (a INT, b INT); INSERT INTO t5 VALUES (1,10),(2,20); CREATE VIEW v5 AS SELECT a, (SELECT b FROM t5 AS t5_inner WHERE t5_inner.a = t5.a AND t5_inner.b = t5.b) AS bb FROM t5; SELECT * FROM v5;

@@ -1,0 +1,1 @@
+CREATE TABLE t6 (k INT, v VARCHAR(5)); INSERT INTO t6 VALUES (1, 'a'), (2, 'b'); SELECT k, (SELECT COUNT(*) FROM t6 t2 WHERE t2.k <= t1.k) AS cnt FROM t6 t1;

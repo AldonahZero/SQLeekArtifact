@@ -1,0 +1,1 @@
+CREATE TABLE t17 (name VARCHAR(20)); INSERT INTO t17 VALUES ('Alice'), ('Bob'); SELECT name FROM t17 WHERE name LIKE 'A%';

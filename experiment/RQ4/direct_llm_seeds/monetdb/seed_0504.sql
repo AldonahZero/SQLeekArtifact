@@ -1,0 +1,1 @@
+CREATE TABLE t4 (a INT, b INT); INSERT INTO t4 VALUES (1, 2), (3, 4); CREATE VIEW v4 AS SELECT a, b, a * b AS prod FROM t4; SELECT * FROM v4 WHERE prod > 3;

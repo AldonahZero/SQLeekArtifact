@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT, b INT); INSERT INTO t1 VALUES (1,2),(3,4); CREATE VIEW v1 AS SELECT a, (SELECT b FROM t1 t2 WHERE t2.a = t1.a) AS x FROM t1; SELECT v1.a, v1.x, t1.b FROM v1 JOIN t1 ON v1.a = t1.a;

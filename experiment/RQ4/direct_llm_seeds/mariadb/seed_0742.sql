@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT, b VARCHAR(10)); INSERT INTO t1 VALUES (1, '1'), (2, '2.5'), (3, 'abc'); SELECT a + b, CONCAT(a, b), CAST(b AS SIGNED) FROM t1;

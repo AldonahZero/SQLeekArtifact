@@ -1,0 +1,1 @@
+CREATE TABLE t12 (a INT, b INT); INSERT INTO t12 VALUES (1, 10), (2, 20); SELECT a, b, CASE WHEN a = 1 THEN 'one' ELSE 'other' END AS label FROM t12;

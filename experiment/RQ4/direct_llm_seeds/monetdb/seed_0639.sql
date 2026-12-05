@@ -1,0 +1,1 @@
+CREATE TABLE t14 (s VARCHAR(10)); INSERT INTO t14 VALUES ('a'), ('b'); SELECT s || '!' FROM t14;

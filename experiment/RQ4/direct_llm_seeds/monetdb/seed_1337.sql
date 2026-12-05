@@ -1,0 +1,1 @@
+CREATE TABLE t12 (name VARCHAR(20), score INT); INSERT INTO t12 VALUES ('A', 90), ('B', 80); CREATE VIEW v12 AS SELECT name, score, CASE WHEN score >= 85 THEN 'High' ELSE 'Low' END AS grade FROM t12; SELECT * FROM v12;

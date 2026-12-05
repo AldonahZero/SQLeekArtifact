@@ -8,7 +8,35 @@ import shutil
 import signal
 import sys
 import time
+
 from pathlib import Path
+try:
+    from sql_template_matcher import match_sql_template
+except ImportError:
+    try:
+        from sqleek_pipeline.stage2_setup.sql_template_matcher import match_sql_template
+    except ImportError:
+        match_sql_template = None
+
+try:
+    from state_progress import StateEventIndex, ordered_prefix_progress
+except ImportError:
+    from sqleek_pipeline.stage3_scheduler.state_progress import StateEventIndex, ordered_prefix_progress
+from typing import Any, NamedTuple
+
+_STATE_EVENT_INDICES: dict[str, StateEventIndex] = {}
+
+
+def state_events_for_seed(dbms: str, seed: Path) -> list[dict]:
+    event_dir = OUTPUT_DIR / f"{dbms}_memory" / "default" / "state_events"
+    key = str(event_dir)
+    index = _STATE_EVENT_INDICES.get(key)
+    if index is None:
+        index = StateEventIndex([key])
+        _STATE_EVENT_INDICES[key] = index
+    index.refresh()
+    return index.get(str(seed), seed.read_bytes())
+
 
 SQLEEK_ROOT = Path(os.environ.get("SQLEEK_ROOT", "/root/SQLeek"))
 if SQLEEK_ROOT.exists():
@@ -48,15 +76,20 @@ REPLICATE_N = int(os.environ.get("REPLICATE_N", os.environ.get("SQLEEK_REPLICATE
 
 RUNNING = True
 
-# If a seed exhibits a "cursor -> DDL -> cursor execution" state machine, we
-# want it to be prioritized even when bitmap/function proximity can't be
-# computed (e.g., because our SQL seeds don't contain C function names).
-SQL_STATE_BONUS_WEIGHT = 0.26
+# λ weights ordered-prefix progress; T is clamped to [0,1] and λ to [0,1].
+def _lambda_weight(value: Any) -> float:
+    weight = float(value)
+    if not 0.0 <= weight <= 1.0:
+        raise ValueError("lambda_weight must be in [0, 1] so lambda*T cannot exceed 1")
+    return weight
 
-# Runtime overrides (CLI) — keep defaults in config.py unless explicitly changed.
+
+LAMBDA_WEIGHT_DEFAULT = _lambda_weight(os.environ.get("SQLEEK_LAMBDA_WEIGHT", "0.26"))
+
+# Runtime overrides; energy bounds and mapping are unchanged.
 LOW_THRESHOLD_RUNTIME = LOW_THRESHOLD
 HIGH_THRESHOLD_RUNTIME = HIGH_THRESHOLD
-SQL_STATE_BONUS_WEIGHT_RUNTIME = SQL_STATE_BONUS_WEIGHT
+LAMBDA_WEIGHT_RUNTIME = LAMBDA_WEIGHT_DEFAULT
 ENERGY_MIN_RUNTIME = 1
 ENERGY_MAX_RUNTIME = int(os.environ.get("SQLEEK_ENERGY_MAX", "32"))
 LOW_SCORE_ENERGY_RUNTIME = int(os.environ.get("SQLEEK_LOW_SCORE_ENERGY", "1"))
@@ -140,15 +173,15 @@ def apply_scheduler_config(path: str | None) -> None:
         raise SystemExit(f"scheduler config must be a JSON object: {config_path}")
 
     global LOW_THRESHOLD_RUNTIME, HIGH_THRESHOLD_RUNTIME
-    global SQL_STATE_BONUS_WEIGHT_RUNTIME, ENERGY_MIN_RUNTIME, ENERGY_MAX_RUNTIME
+    global LAMBDA_WEIGHT_RUNTIME, ENERGY_MIN_RUNTIME, ENERGY_MAX_RUNTIME
     global LOW_SCORE_ENERGY_RUNTIME, WRITE_ENERGY_RUNTIME, POLL_INTERVAL, REPLICATE_N
 
     if "low_threshold" in data:
         LOW_THRESHOLD_RUNTIME = float(data["low_threshold"])
     if "high_threshold" in data:
         HIGH_THRESHOLD_RUNTIME = float(data["high_threshold"])
-    if "state_bonus_weight" in data:
-        SQL_STATE_BONUS_WEIGHT_RUNTIME = float(data["state_bonus_weight"])
+    if "lambda_weight" in data:
+        LAMBDA_WEIGHT_RUNTIME = _lambda_weight(data["lambda_weight"])
     if "energy_min" in data:
         ENERGY_MIN_RUNTIME = max(0, int(data["energy_min"]))
     if "energy_max" in data:
@@ -252,6 +285,7 @@ def normalized_callchains(raw: dict) -> dict[str, list[dict]]:
             chains[dbms].append({
                 "functions": funcs,
                 "depth": max(1, depth),
+                "entry": str(entry.get("entry") or funcs[0]),
                 "target": str(entry.get("target") or funcs[-1]),
             })
     return chains
@@ -411,45 +445,131 @@ def covered_tokens_from_sql(sql_text: str) -> set[str]:
             tokens.add(cleaned.lower())
     return tokens
 
-def bitmap_tokens(path: Path) -> set[str]:
-    tokens: set[str] = set()
-    for candidate in (
-        path.with_suffix(path.suffix + ".bitmap"),
-        path.with_name(path.name + ".bitmap"),
-        path.with_suffix(".bitmap"),
-    ):
-        if not candidate.exists():
+
+def execution_trace_reachability(function_trace: list[str], chains: list[dict]) -> tuple[float, list[dict]]:
+    """Score the chain whose callchain function was observed most recently."""
+    best_observation = None
+    for chain_index, chain in enumerate(chains):
+        functions = [str(fn) for fn in chain.get("functions", []) if str(fn)]
+        if not functions:
+            functions = [str(chain.get("entry", "")), str(chain.get("target", ""))]
+            functions = [fn for fn in functions if fn]
+        if not functions:
             continue
-        data = candidate.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        tokens.update(digest[i:i + 8] for i in range(0, len(digest), 8))
-    return tokens
+        function_positions: dict[str, int] = {
+            fn.casefold(): position for position, fn in enumerate(functions)
+        }
+        for trace_index, observed in enumerate(function_trace):
+            position = function_positions.get(str(observed).casefold())
+            if position is None:
+                continue
+            observation = (trace_index, chain_index, position, chain, functions)
+            if best_observation is None or trace_index > best_observation[0]:
+                best_observation = observation
+
+    if best_observation is None:
+        return 0.0, []
+
+    trace_index, chain_index, position, chain, functions = best_observation
+    depth = max(0, int(chain.get("depth", max(0, len(functions) - 1))))
+    target = str(chain.get("target") or functions[-1])
+    if functions[position].casefold() == target.casefold():
+        remaining = 0
+    elif len(functions) <= 2 and position == 0:
+        remaining = depth
+    else:
+        remaining = max(0, depth - position)
+    score = 1.0 / (1.0 + remaining)
+    return score, [{
+        "chain_index": chain_index,
+        "entry": str(chain.get("entry") or functions[0]),
+        "target": target,
+        "functions": functions,
+        "last_reached_function": functions[position],
+        "trace_index": trace_index,
+        "remaining_depth": remaining,
+        "score": score,
+        "selection": "most_recent_trace_observation",
+    }]
+
+def _functions_from_events(events: list[dict] | None) -> list[str]:
+    trace: list[str] = []
+    trace_seen = False
+    for event in events or []:
+        raw = event.get("function_trace", event.get("execution_trace"))
+        if isinstance(raw, dict):
+            raw = raw.get("functions")
+        if not trace_seen and isinstance(raw, (list, tuple)):
+            trace.extend(str(item.get("function") or item.get("name") or "")
+                         if isinstance(item, dict) else str(item) for item in raw)
+            trace_seen = True
+        elif not trace_seen and isinstance(raw, str):
+            trace.extend(part.strip() for part in raw.split("->") if part.strip())
+            trace_seen = True
+        name = event.get("function")
+        if event.get("event_kind") == "function" and name:
+            trace.append(str(name))
+    return [name for name in trace if name]
 
 
-def covered_tokens(seed: Path) -> set[str]:
-    text = seed_text(seed)
-    tokens = set()
-    for part in text.replace("(", " ").replace(")", " ").replace(",", " ").replace(";", " ").split():
-        cleaned = "".join(ch for ch in part if ch.isalnum() or ch in "_:")
-        if cleaned:
-            tokens.add(cleaned)
-            tokens.add(cleaned.lower())
-    tokens.update(seed.name.replace(",", "_").replace(":", "_").split("_"))
-    tokens.update(bitmap_tokens(seed))
-    return tokens
-
-
-def proximity_score(tokens: set[str], chains: list[dict]) -> float:
-    score = 0.0
-    lower_tokens = {token.lower() for token in tokens}
+def _chains_for_template(template: dict, chains: list[dict]) -> list[dict]:
+    entry_fn = str(template.get("entry_fn") or "")
+    risk_functions = {str(fn) for fn in template.get("risk_functions", []) if fn}
+    if not entry_fn and not risk_functions:
+        return []
+    direct = [
+        chain for chain in chains
+        if entry_fn and str(chain.get("entry") or "") == entry_fn
+    ]
+    if direct:
+        return direct
+    selected = []
     for chain in chains:
-        funcs = [str(f) for f in chain["functions"]]
-        depth = max(1, int(chain["depth"]))
-        matched = any(func in tokens or func.lower() in lower_tokens for func in funcs)
-        if matched:
-            score += 1.0 / depth
-    return score
+        functions = {str(fn) for fn in chain.get("functions", [])}
+        functions.update({str(chain.get("entry") or ""), str(chain.get("target") or "")})
+        if risk_functions and functions.intersection(risk_functions):
+            selected.append(chain)
+    return selected
 
+
+def callchain_reachability(tokens: set[str], chains: list[dict]) -> tuple[float, list[dict]]:
+    """Return max 1/(1+d) over SQL-text matches in static callchains.
+
+    Available chains record entry-to-target depth and commonly list only the two
+    endpoints. Entry matches use the recorded depth; target matches use d=0.
+    Intermediate d is index-adjusted only when a full path is present.
+    """
+    lower_tokens = {str(token).lower() for token in tokens}
+    best = 0.0
+    matches = []
+    for chain_index, chain in enumerate(chains):
+        functions = [str(fn) for fn in chain.get("functions", []) if str(fn)]
+        if not functions:
+            functions = [str(chain.get("entry", "")), str(chain.get("target", ""))]
+            functions = [fn for fn in functions if fn]
+        if not functions:
+            continue
+        entry = str(chain.get("entry") or functions[0])
+        target = str(chain.get("target") or functions[-1])
+        depth = max(0, int(chain.get("depth", max(0, len(functions) - 1))))
+        for index, function in enumerate(functions):
+            if function.lower() not in lower_tokens:
+                continue
+            if function.lower() == target.lower():
+                remaining = 0
+            elif function.lower() == entry.lower() or len(functions) <= 2:
+                remaining = depth
+            else:
+                remaining = max(0, depth - index)
+            score = 1.0 / (1.0 + remaining)
+            best = max(best, score)
+            matches.append({
+                "chain_index": chain_index, "entry": entry, "target": target,
+                "functions": functions, "recorded_depth": depth,
+                "matched_function": function, "remaining_depth": remaining, "score": score,
+            })
+    matches.sort(key=lambda row: (-row["score"], row["chain_index"], row["matched_function"].lower()))
+    return best, matches
 
 def queue_dirs() -> list[tuple[str, str, Path]]:
     dirs: list[tuple[str, str, Path]] = []
@@ -507,55 +627,55 @@ def load_phi_mapping() -> dict[str, list[str]]:
 
 
 def seed_sql_clauses(sql_text: str) -> set[str]:
-    """Heuristic SQL-clause detector.
+    """Extract SQL-text features corresponding to Stage 1 Phi labels.
 
-    Returns a set of clause tags that should align with phi_mapping.json's
-    UPPER_SNAKE_CASE tags.
+    These lexical signatures estimate SQL constructs. They do not prove function
+    execution, source-level behavior, or binding to a particular object.
     """
     upper = sql_text.upper()
     clauses: set[str] = set()
 
-    if "CREATE TYPE" in upper:
-        clauses.add("CREATE_TYPE")
-    if "ALTER TYPE" in upper:
-        clauses.add("ALTER_TYPE")
-    if "DECLARE" in upper and "CURSOR" in upper:
-        clauses.add("CURSOR")
-    if "FETCH" in upper:
-        clauses.add("FETCH")
-    if "ROW(" in upper:
-        clauses.add("ROW_CONSTRUCTOR")
-
-    if "PREPARE" in upper:
-        clauses.add("PREPARE")
-    if "EXECUTE" in upper:
-        clauses.add("EXECUTE_PREPARED")
-
-    if "::" in sql_text or "CAST(" in upper:
-        clauses.add("CAST")
-        clauses.add("TYPE_COERCION")
-    if "::TEXT" in upper or "::TEXT)" in upper or " AS TEXT" in upper:
-        clauses.add("CAST_TO_TEXT")
-        clauses.add("TEXT_OUTPUT")
-
-    if "DECLARE" in upper and "CURSOR" in upper and "FETCH" in upper:
+    if re.search(r"\bCREATE\s+TYPE\b", upper): clauses.add("CREATE_TYPE")
+    if re.search(r"\bALTER\s+TYPE\b", upper): clauses.add("ALTER_TYPE")
+    if re.search(r"\bDECLARE\b.*\bCURSOR\b", upper, re.S): clauses.add("CURSOR")
+    if re.search(r"\bFETCH\b", upper): clauses.add("FETCH")
+    if re.search(r"\bROW\s*\(", upper): clauses.add("ROW_CONSTRUCTOR")
+    if re.search(r"\bPREPARE\b", upper): clauses.add("PREPARE")
+    if re.search(r"\bEXECUTE\b", upper): clauses.add("EXECUTE_PREPARED")
+    if "::" in sql_text or re.search(r"\bCAST\s*\(", upper):
+        clauses.update({"CAST", "TYPE_COERCION"})
+    if re.search(r"::\s*TEXT\b|\bAS\s+TEXT\b", upper):
+        clauses.update({"CAST_TO_TEXT", "TEXT_OUTPUT"})
+    if re.search(r"\bDECLARE\b.*\bCURSOR\b", upper, re.S) and re.search(r"\bFETCH\b", upper):
         clauses.add("CURSOR_FETCH")
+    if re.search(r"\bTRIGGER\b", upper): clauses.add("TRIGGER")
+    if re.search(r"(?:^|[;\s])BEGIN(?:\s|;|$)", upper): clauses.add("BEGIN")
+    if re.search(r"\bCOMMIT\b", upper): clauses.add("COMMIT")
+    if re.search(r"\b(?:ALTER\s+TABLE|DROP\s+\w+|RENAME\s+\w+)\b", upper): clauses.add("DDL")
 
-    # Triggers show up in phi_mapping as FETCH/SELECT/etc usually; we keep it
-    # lightweight here.
-    if "CREATE TRIGGER" in upper or "TRIGGER" in upper:
-        clauses.add("TRIGGER")
-
-    # Some phi tags correspond to broad categories.
-    if "BEGIN;" in upper or upper.startswith("BEGIN") or " BEGIN " in upper:
-        clauses.add("BEGIN")
-    if "COMMIT" in upper:
-        clauses.add("COMMIT")
-    if any(k in upper for k in ("ALTER TABLE", "DROP ", "RENAME ")):
-        clauses.add("DDL")
-
+    # Added labels from phi_mapping.json. UNKNOWN is intentionally excluded.
+    rules = {
+        "BINARY_PAYLOAD": r"\b(?:BINARY|VARBINARY|BLOB|LONGBLOB|BYTEA)\b|\bUNHEX\s*\(|\bX'[0-9A-F]*'|\b0X[0-9A-F]+",
+        "COLUMN_STORE": r"\bCOLUMNSTORE\b|\bCOLUMN\s+STORE\b|\bCOLUMNAR\b",
+        "COPY": r"(?:^|[;\s])COPY\b|\bLOAD\s+DATA\b",
+        "EMBEDDED_API": r"\b(?:MONETDBE_QUERY(?:_INTERNAL)?|SQLITE3_(?:EXEC|PREPARE|STEP)|MYSQL_REAL_QUERY|PQEXEC(?:PARAMS)?)\s*\(",
+        "MAL_EXECUTION": r"\bEXPLAIN\s+MAL\b|\bCALL\s+[A-Z_][A-Z0-9_$]*\s*\(",
+        "MEMORY_ALLOCATION": r"\bCREATE\s+(?:TEMP|TEMPORARY)\s+TABLE\b|\bALLOCATE\b",
+        "MEMORY_COPY": r"(?:^|[;\s])COPY\b|\bLOAD\s+DATA\b|\bINSERT\s+INTO\b[\s\S]*?\bSELECT\b|\bCREATE\s+(?:TEMPORARY\s+)?TABLE\b[\s\S]*?\bAS\s+SELECT\b|\bSELECT\b[\s\S]*?\bINTO\b",
+        "MEMORY_MANAGEMENT": r"\bDEALLOCATE\b|\bDROP\s+(?:TEMP|TEMPORARY)\s+TABLE\b|\bTRUNCATE\b|\bLO_(?:CREATE|UNLINK)\s*\(",
+        "QUERY_EXECUTION": r"\b(?:SELECT|INSERT|UPDATE|DELETE|MERGE|CALL|EXECUTE)\b",
+        "RELATIONAL_OPTIMIZER": r"\b(?:JOIN|WHERE|GROUP\s+BY|HAVING|ORDER\s+BY|UNION|INTERSECT|EXCEPT)\b",
+        "SELECT": r"\bSELECT\b",
+        "SQL_ENGINE": r"(?:^|[;\s])(?:SELECT|INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|CALL|COPY)\b",
+        "SQL_PARSE": r"\bWITH\s+(?:RECURSIVE\s+)?[A-Z_][A-Z0-9_$]*\s+AS\s*\(|\b(?:CASE\s+WHEN|OVER\s*\(|LATERAL\s|JSON_TABLE\s*\()|::\s*[A-Z_]",
+        "SQL_REWRITE": r"\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?VIEW|ALTER\s+VIEW|WITH\s+(?:RECURSIVE\s+)?[A-Z_][A-Z0-9_$]*\s+AS\s*\(|UNION\s+(?:ALL\s+)?SELECT|REPLACE\s+INTO)\b",
+        "STREAM_IO": r"(?:^|[;\s])COPY\b[\s\S]*?\b(?:FROM|TO)\s+(?:STDIN|STDOUT|['\"])|\bLOAD\s+DATA\b|\bINTO\s+OUTFILE\b|\bINFILE\b",
+        "STRING_FUNCTION": r"\b(?:CONCAT|CONCAT_WS|SUBSTRING|SUBSTR|REPLACE|LOWER|UPPER|TRIM|LTRIM|RTRIM|LENGTH|CHAR_LENGTH|POSITION|LPAD|RPAD|REGEXP_REPLACE)\s*\(",
+    }
+    for tag, pattern in rules.items():
+        if re.search(pattern, upper, re.I | re.S):
+            clauses.add(tag)
     return clauses
-
 
 def replicate(seed: Path, score: float) -> None:
     digest = hashlib.sha1(seed.read_bytes()).hexdigest()[:12]
@@ -668,13 +788,9 @@ def inject_combined_seed(queue_dir: Path, dbms: str) -> Path | None:
     return combined_path
 
 
-def cursor_ddl_fetch_conditions(sql_upper: str) -> dict[str, bool]:
-    """Generic state conditions for deep multi-statement DBMS execution.
-
-    PostgreSQL gets a cursor-DDL-fetch sequence; MySQL/MariaDB/MonetDB get a
-    prepare/select-DDL-execute/select sequence. The scheduler rewards state
-    progress without hard-coding a specific bug trigger.
-    """
+def estimate_text_state_progress(sql_upper: str) -> dict[str, bool]:
+    """Diagnostic text features; scheduler T is computed from execution events."""
+    # Text checks are estimates, not runtime state evidence.
     # Basic presence checks
     has_create_type = "CREATE TYPE" in sql_upper
     has_cursor = ("DECLARE" in sql_upper and "CURSOR" in sql_upper)
@@ -732,62 +848,32 @@ def cursor_ddl_fetch_conditions(sql_upper: str) -> dict[str, bool]:
     }
 
 
-def state_sequence_bonus(conds: dict[str, bool]) -> float:
-    """Convert state-condition hits into an additive bonus.
 
-    Important: returns 0 for weak/partial sequences so low-value seeds can
-    still be deferred.
-    """
-    n = sum(1 for v in conds.values() if v)
-    # Only start rewarding once we have enough evidence of a state sequence.
-    # This keeps weak/partial seeds deferable.
-    if n < 3:
-        return 0.0
-    # each additional condition beyond 2 doubles the bonus
-    return 2.0 ** max(0, n - 2)
-
-
-def phi_clause_proximity_score(
+def clause_coverage_score(
     seed_clauses: set[str],
     chains: list[dict],
     phi_mapping: dict[str, list[str]],
 ) -> float:
-    """Compute proximity based on clause tags derived from phi_mapping.
-
-    For each chain, we look at clause tags mapped from its functions
-    (via phi_mapping), and award 1/depth if the seed SQL covers any of those
-    clause tags.
-    """
-    if not seed_clauses or not chains:
+    """Fraction of the DBMS callchains' distinct clause tags in the seed."""
+    risk_tags = {
+        tag.strip().upper()
+        for chain in chains
+        for fn in chain["functions"]
+        for tag in phi_mapping.get(fn, [])
+    }
+    risk_tags.difference_update({"", "UNKNOWN"})
+    if not risk_tags:
         return 0.0
-
-    score = 0.0
-    for chain in chains:
-        depth = max(1, int(chain.get("depth") or 1))
-        funcs = [str(f) for f in chain.get("functions") or []]
-        chain_tags: set[str] = set()
-        for fn in funcs:
-            for tag in phi_mapping.get(fn, []):
-                t = str(tag).strip().upper()
-                if not t or t == "UNKNOWN":
-                    continue
-                chain_tags.add(t)
-        if not chain_tags:
-            continue
-        if chain_tags.intersection(seed_clauses):
-            score += 1.0 / depth
-    # Normalize by number of chains to keep score in a stable range across
-    # different target sets/callchains.json sizes.
-    return score / max(1, len(chains))
+    return len(seed_clauses & risk_tags) / len(risk_tags)
 
 
-def target_distance_score(tokens: set[str], dbms: str, bug_type: str = "memory") -> float:
-    """Small additive signal from target/distance artifacts.
+def target_lexical_affinity(tokens: set[str], dbms: str, bug_type: str = "memory") -> float:
+    """Bounded target-token contribution to reachability.
 
     Stage 1 target files are source locations, while SQL seeds rarely contain C
     function names. This score is intentionally bounded and secondary; it lets
     hand-authored or generated seeds that name a component/function get a
-    little priority without drowning out phi/state evidence.
+    little credit when the seed text matches tokens from static target locations.
     """
     t_tokens = target_tokens(dbms, bug_type)
     if not t_tokens:
@@ -810,6 +896,241 @@ def target_distance_score(tokens: set[str], dbms: str, bug_type: str = "memory")
         weighted += 1.0 / (1.0 + max(0.0, float(d)))
     return min(0.3, weighted / max(1, len(t_tokens)))
 
+
+def load_template_index(dbms: str, bug_type: str = "memory") -> list[dict]:
+    stage2_seeds = Path(os.environ.get(
+        "SQLEEK_STAGE2_SEEDS_DIR",
+        "/root/SQLeek/sqleek_pipeline/stage2_setup/output/seeds",
+    ))
+    candidates = [
+        Path("/workspace/seeds") / dbms / bug_type / ".sqleek_template_index.json",
+        Path("/workspace/seeds/.sqleek_template_index.json"),
+        stage2_seeds / dbms / bug_type / ".sqleek_template_index.json",
+        TARGETS_DIR / "template_index" / f"{dbms}_{bug_type}.json",
+    ]
+    for path in candidates:
+        data = load_json(path, None)
+        if isinstance(data, list):
+            return [row for row in data if isinstance(row, dict)]
+    return []
+
+
+_SEED_REGION_INDEX_CACHE: dict[str, dict[str, dict]] = {}
+
+
+def _seed_region_index(dbms: str, bug_type: str) -> dict[str, dict]:
+    cache_key = f"{dbms}:{bug_type}"
+    if cache_key in _SEED_REGION_INDEX_CACHE:
+        return _SEED_REGION_INDEX_CACHE[cache_key]
+    stage2_dir = Path(os.environ.get(
+        "SQLEEK_STAGE2_SEEDS_DIR",
+        "/root/SQLeek/sqleek_pipeline/stage2_setup/output/seeds",
+    ))
+    paths = [
+        Path("/workspace/seeds") / dbms / bug_type / ".sqleek_seed_region_index.json",
+        stage2_dir / dbms / bug_type / ".sqleek_seed_region_index.json",
+    ]
+    for path in paths:
+        data = load_json(path, None)
+        if isinstance(data, dict):
+            _SEED_REGION_INDEX_CACHE[cache_key] = data
+            return data
+    _SEED_REGION_INDEX_CACHE[cache_key] = {}
+    return {}
+
+
+def resolve_seed_region_id(
+    seed: Path, queue_dir: Path | None, dbms: str, bug_type: str
+) -> str:
+    index = _seed_region_index(dbms, bug_type)
+    try:
+        digest = hashlib.sha256(seed.read_bytes()).hexdigest()
+    except OSError:
+        digest = ""
+    row = index.get(digest, {})
+    if isinstance(row, dict) and row.get("risk_region_id"):
+        return str(row["risk_region_id"])
+    if isinstance(row, dict) and row.get("template_id"):
+        return str(row["template_id"])
+
+    # AFL++ queue entries record the source queue id; follow that lineage to
+    # the original Stage 2 seed whose SQL hash maps to a risk region.
+    if queue_dir is not None:
+        visited = set()
+        current = seed
+        for _ in range(16):
+            match = re.search(r"(?:^|,)src:(\d+)(?:,|$)", current.name)
+            if not match:
+                break
+            parent_id = match.group(1)
+            if parent_id in visited:
+                break
+            visited.add(parent_id)
+            parents = sorted(queue_dir.glob(f"id:{parent_id},*"))
+            if not parents:
+                parents = sorted(queue_dir.glob(f"id:{parent_id}"))
+            if not parents:
+                break
+            current = parents[0]
+            try:
+                parent_hash = hashlib.sha256(current.read_bytes()).hexdigest()
+            except OSError:
+                break
+            parent_row = index.get(parent_hash, {})
+            if isinstance(parent_row, dict):
+                region = parent_row.get("risk_region_id") or parent_row.get("template_id")
+                if region:
+                    return str(region)
+    return ""
+
+
+class SeedScore(NamedTuple):
+    reachability: float
+    clause_coverage: float
+    state_fraction: float
+    target_affinity: float
+    final: float
+    state_hits: int
+    state_conditions: int
+    chain_reachability: float
+    matched_chains: tuple
+    label_coverage: float = 0.0
+    template_status: str = "template_unavailable"
+    template_id: str = ""
+    template_match: object = None
+    state_prefix: int = 0
+    state_required: int = 0
+    state_reason: str = "state_ops_unavailable"
+    state_bindings: object = None
+    risk_region_id: str = ""
+    trace_available: bool = False
+
+    def log_fields(self) -> str:
+        match_detail = ""
+        if self.template_match is not None:
+            rows = self.template_match.requirements
+            misses = Counter(row.reason for row in rows if row.reason)
+            match_detail = (
+                f" C_match={sum(row.matched for row in rows)}/{len(rows)}"
+                f" C_miss={dict(misses)}"
+            )
+        return (
+            f"source=execution_trace R={self.reachability:.4f} R_chain={self.chain_reachability:.4f} "
+            f"R_target={self.target_affinity:.4f} "
+            f"C={self.clause_coverage:.4f} C_labels={self.label_coverage:.4f} "
+            f"template={self.template_status}:{self.template_id}{match_detail} "
+            f"T={self.state_fraction:.4f} T_prefix={self.state_prefix}/{self.state_required} "
+            f"T_reason={self.state_reason} R_trace={'present' if self.trace_available else 'missing'} "
+            f"region={self.risk_region_id or 'unassigned'} final={self.final:.4f}"
+        )
+
+
+def score_seed(
+    sql_text: str,
+    dbms: str,
+    chains: dict[str, list[dict]],
+    phi_mapping: dict[str, list[str]],
+    *,
+    bug_type: str = "memory",
+    templates: list[dict] | None = None,
+    state_events: list[dict] | None = None,
+    risk_region_id: str = "",
+) -> SeedScore:
+    """Score R/C/T against one selected risk-region template."""
+    dbms_chains = chains.get(dbms, [])
+    function_trace = _functions_from_events(state_events)
+    label_coverage = clause_coverage_score(seed_sql_clauses(sql_text), dbms_chains, phi_mapping)
+
+    dialect = {"postgres": "postgres", "mysql": "mysql",
+               "mariadb": "mariadb", "monetdb": "monetdb"}.get(dbms.lower())
+    candidates = []
+    if templates and match_sql_template is not None and dialect:
+        for template_record in templates:
+            if template_record.get("dbms", dbms) != dbms:
+                continue
+            if template_record.get("bug_type", bug_type) != bug_type:
+                continue
+            candidate_region_id = str(template_record.get("template_id") or "")
+            if risk_region_id and candidate_region_id != risk_region_id:
+                continue
+            try:
+                template_match = match_sql_template(sql_text, template_record, dialect=dialect)
+            except (ValueError, TypeError, ImportError):
+                continue
+            if not risk_region_id and template_match.c <= 0.0:
+                continue
+            region_chains = _chains_for_template(template_record, dbms_chains)
+            chain_reachability, matched_chains = execution_trace_reachability(
+                function_trace, region_chains
+            )
+            target_affinity = target_lexical_affinity(
+                covered_tokens_from_sql(sql_text), dbms, bug_type=bug_type
+            )
+            reachability = min(1.0, chain_reachability + target_affinity)
+            state_result = ordered_prefix_progress(
+                template_record, state_events, dialect=dialect
+            )
+            state_fraction = min(1.0, max(0.0, float(state_result.get("score", 0.0))))
+            candidate = {
+                "region_id": str(template_record.get("template_id") or ""),
+                "template_match": template_match,
+                "template_record": template_record,
+                "R": reachability,
+                "R_chain": chain_reachability,
+                "R_target": target_affinity,
+                "C": float(template_match.c),
+                "T": state_fraction,
+                "state_result": state_result,
+                "matched_chains": matched_chains,
+            }
+            # C,T in [0,1] and lambda is validated in [0,1], so lambda*T <= 1.
+            candidate["final"] = candidate["R"] + candidate["C"] + LAMBDA_WEIGHT_RUNTIME * candidate["T"]
+            candidates.append(candidate)
+
+    if candidates:
+        selected = max(
+            candidates,
+            key=lambda item: (item["final"], item["region_id"]),
+        )
+        template_status = "matched"
+        template_id = selected["region_id"]
+        template_match = selected["template_match"]
+        reachability = selected["R"]
+        chain_reachability = selected["R_chain"]
+        target_affinity = selected["R_target"]
+        clause_coverage = selected["C"]
+        state_result = selected["state_result"]
+        matched = selected["matched_chains"]
+        state_fraction = selected["T"]
+        final = selected["final"]
+    else:
+        # Without an associated template and runtime trace, region-specific scores
+        # are unknown and must not be replaced with SQL-token or label heuristics.
+        template_status = "template_unavailable"
+        template_id = ""
+        template_match = None
+        reachability = 0.0
+        chain_reachability = 0.0
+        target_affinity = 0.0
+        clause_coverage = 0.0
+        state_result = {
+            "score": 0.0, "prefix": 0, "required": 0,
+            "reason": "risk_region_template_unavailable",
+            "bindings": {},
+        }
+        matched = []
+        state_fraction = 0.0
+        final = 0.0
+
+    state_hits = int(state_result.get("prefix", 0))
+    state_required = int(state_result.get("required", 0))
+    return SeedScore(
+        reachability, clause_coverage, state_fraction, target_affinity, final,
+        state_hits, state_required, chain_reachability, tuple(matched),
+        label_coverage, template_status, template_id, template_match,
+        state_hits, state_required, str(state_result.get("reason", "")),
+        state_result.get("bindings", {}), template_id, bool(function_trace),
+    )
 
 def score_to_energy(score: float) -> int:
     if score < LOW_THRESHOLD_RUNTIME:
@@ -846,13 +1167,11 @@ def process_online_seeds(
     chains: dict[str, list[dict]],
     seen: set[str],
     phi_mapping: dict[str, list[str]],
-    enable_bonus: bool = True,
-) -> tuple[int, int]:
-    """Return (new_seen_count, full_conds_hits_in_new)."""
+) -> int:
     weights = load_weights()
     changed_weights = False
     new_seen = 0
-    full_hits = 0
+
 
     for seed in sorted(queue_dir.glob("id:*")):
         if not seed.is_file() or seed.name.startswith(".") or seed.name.startswith("hi_val_"):
@@ -862,37 +1181,32 @@ def process_online_seeds(
         seen.add(seed.name)
         new_seen += 1
 
-        text = seed_text(seed)
-        upper = text.upper()
-        conds = cursor_ddl_fetch_conditions(upper)
-        nconds = sum(1 for v in conds.values() if v)
-        if nconds == len(conds):
-            full_hits += 1
+        state_events = state_events_for_seed(dbms, seed)
+        scores = score_seed(
+            seed_text(seed), dbms, chains, phi_mapping,
+            templates=load_template_index(dbms, "memory"),
+            state_events=state_events,
+            risk_region_id=resolve_seed_region_id(seed, queue_dir, dbms, "memory"),
+        )
 
-        seed_clauses = seed_sql_clauses(text)
-        base_fn = proximity_score(covered_tokens(seed), chains.get(dbms, []))
-        base_phi = phi_clause_proximity_score(seed_clauses, chains.get(dbms, []), phi_mapping)
-        base_target = target_distance_score(covered_tokens(seed), dbms, bug_type="memory")
-        state_bonus = state_sequence_bonus(conds) if enable_bonus else 0.0
-        final = base_fn + base_phi + base_target + SQL_STATE_BONUS_WEIGHT_RUNTIME * state_bonus
+
+        final = scores.final
         assigned_energy = write_energy(dbms, seed.name, final)
-
         log(
-            f"{dbms}/memory: {seed.name} base_fn={base_fn:.4f} base_phi={base_phi:.4f} "
-            f"base_target={base_target:.4f} state_bonus={state_bonus:.2f} "
-            f"final={final:.4f} assigned_energy={assigned_energy} conds={nconds}/{len(conds)}"
+            f"{dbms}/memory: {seed.name} {scores.log_fields()} "
+            f"energy={assigned_energy}"
         )
 
         if final > HIGH_THRESHOLD_RUNTIME:
             weights[dbms]["memory"] = round(float(weights[dbms]["memory"]) + final, 6)
             changed_weights = True
-            log(f"{dbms}/memory: scheduled high-value seed {seed.name} via energy_file assigned_energy={assigned_energy}")
+            log(f"{dbms}/memory: scheduled high-value seed {seed.name} via energy_file energy={assigned_energy}")
         elif final >= LOW_THRESHOLD_RUNTIME and assigned_energy > ENERGY_MIN_RUNTIME:
-            log(f"{dbms}/memory: scheduled medium-value seed {seed.name} via energy_file assigned_energy={assigned_energy}")
+            log(f"{dbms}/memory: scheduled medium-value seed {seed.name} via energy_file energy={assigned_energy}")
         elif final < LOW_THRESHOLD_RUNTIME:
             try:
                 mark_skip(dbms, seed.name)
-                log(f"{dbms}/memory: scheduled low-value seed {seed.name} assigned_energy={assigned_energy}")
+                log(f"{dbms}/memory: scheduled low-value seed {seed.name} energy={assigned_energy}")
             except OSError as exc:
                 log(f"{dbms}/memory: failed to mark skip for {seed.name}: {exc}")
 
@@ -900,7 +1214,7 @@ def process_online_seeds(
         path = save_runtime_weights(weights)
         log(f"updated runtime weights {path}")
 
-    return new_seen, full_hits
+    return new_seen
 
 
 def run_online_scheduler(dbms: str, duration_s: int | None, inject_after_cycles: int) -> None:
@@ -927,11 +1241,9 @@ def run_online_scheduler(dbms: str, duration_s: int | None, inject_after_cycles:
             time.sleep(POLL_INTERVAL)
             continue
 
-        new_seen, full_hits = process_online_seeds(
-            dbms, queue_dir, chains, seen, phi_mapping, enable_bonus=True
-        )
+        new_seen = process_online_seeds(dbms, queue_dir, chains, seen, phi_mapping)
         if new_seen:
-            log(f"[cycle {cycle}] processed new seeds: {new_seen} (full_conds_hits={full_hits})")
+            log(f"[cycle {cycle}] processed new seeds: {new_seen}")
         else:
             log(f"[cycle {cycle}] no new seeds")
 
@@ -964,7 +1276,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--replicate-n", type=int, default=None, help="override high-score replication count")
     p.add_argument("--low-threshold", type=float, default=None, help="override LOW_THRESHOLD (default from config.py)")
     p.add_argument("--high-threshold", type=float, default=None, help="override HIGH_THRESHOLD (default from config.py)")
-    p.add_argument("--state-bonus-weight", type=float, default=None, help="override SQL_STATE_BONUS_WEIGHT (default 0.26)")
+    p.add_argument("--lambda-weight", type=float, default=None, help="lambda in RAS = R + C + lambda*T (default 0.26)")
     p.add_argument("--energy-max", type=int, default=None, help="max mutation energy written to energy.tsv")
     return p.parse_args()
 
@@ -983,23 +1295,17 @@ def process_once(chains: dict[str, list[dict]], seen: set[str]) -> None:
                 continue
             seen.add(key)
 
-            text = seed_text(seed)
-            upper = text.upper()
-            conds = cursor_ddl_fetch_conditions(upper)
-            state_bonus = state_sequence_bonus(conds)
-            seed_clauses = seed_sql_clauses(text)
-
-            base_fn = proximity_score(covered_tokens(seed), chains.get(dbms, []))
-            base_phi = phi_clause_proximity_score(seed_clauses, chains.get(dbms, []), phi_mapping)
-            base_target = target_distance_score(covered_tokens(seed), dbms, bug_type=bug_type)
-
-            score = base_fn + base_phi + base_target + SQL_STATE_BONUS_WEIGHT_RUNTIME * state_bonus
-            write_energy(dbms, seed.name, score)
+            state_events = state_events_for_seed(dbms, seed)
+            scores = score_seed(
+                seed_text(seed), dbms, chains, phi_mapping, bug_type=bug_type,
+                templates=load_template_index(dbms, bug_type), state_events=state_events,
+                risk_region_id=resolve_seed_region_id(seed, qdir, dbms, bug_type),
+            )
+            score = scores.final
+            energy = write_energy(dbms, seed.name, score)
             log(
-                f"{dbms}/{bug_type}: {seed.name} score={score:.4f} "
-                f"base_fn={base_fn:.4f} base_phi={base_phi:.4f} "
-                f"base_target={base_target:.4f} state_bonus={state_bonus:.2f} "
-                f"energy={score_to_energy(score)}"
+                f"{dbms}/{bug_type}: {seed.name} {scores.log_fields()} "
+                f"energy={energy}"
             )
 
             if score > HIGH_THRESHOLD_RUNTIME:
@@ -1017,19 +1323,6 @@ def process_once(chains: dict[str, list[dict]], seen: set[str]) -> None:
     if changed_weights:
         path = save_runtime_weights(weights)
         log(f"updated runtime weights {path}")
-
-
-def score_sql(sql_text: str, dbms: str, chains: dict[str, list[dict]], phi_mapping: dict[str, list[str]]) -> float:
-    """Compute the same final score used by the online scheduler for a SQL string."""
-    upper = sql_text.upper()
-    conds = cursor_ddl_fetch_conditions(upper)
-    seed_clauses = seed_sql_clauses(sql_text)
-
-    base_fn = proximity_score(covered_tokens_from_sql(sql_text), chains.get(dbms, []))
-    base_phi = phi_clause_proximity_score(seed_clauses, chains.get(dbms, []), phi_mapping)
-    base_target = target_distance_score(covered_tokens_from_sql(sql_text), dbms, bug_type="memory")
-    state_bonus = state_sequence_bonus(conds)
-    return base_fn + base_phi + base_target + SQL_STATE_BONUS_WEIGHT_RUNTIME * state_bonus
 
 
 def run_energy_plan(dbms: str, seed_dir: Path) -> Path:
@@ -1053,11 +1346,15 @@ def run_energy_plan(dbms: str, seed_dir: Path) -> Path:
             if not seed.is_file() or seed.name.startswith(".") or seed.stat().st_size <= 0:
                 continue
             text = seed_text(seed)
-            final = score_sql(text, dbms, chains, phi_mapping)
-            energy = write_energy_line(fp, seed.name, final)
+            scores = score_seed(
+                text, dbms, chains, phi_mapping,
+                templates=load_template_index(dbms, "memory"),
+                risk_region_id=resolve_seed_region_id(seed, seed_dir, dbms, "memory"),
+            )
+            energy = write_energy_line(fp, seed.name, scores.final)
             count += 1
             total_energy += energy
-            log(f"energy_plan {dbms}/memory: {seed.name} final={final:.4f} assigned_energy={energy}")
+            log(f"energy_plan {dbms}/memory: {seed.name} {scores.log_fields()} energy={energy}")
     os.replace(tmp, path)
     log(f"energy_plan complete dbms={dbms} seeds={count} total_assigned_energy={total_energy} path={path}")
     return path
@@ -1125,7 +1422,7 @@ def run_prefilter(dbms: str, seed_dir: Path, out_keep_dir: Path, out_deferred_di
 
 def main() -> None:
     args = parse_args()
-    global LOW_THRESHOLD_RUNTIME, HIGH_THRESHOLD_RUNTIME, SQL_STATE_BONUS_WEIGHT_RUNTIME
+    global LOW_THRESHOLD_RUNTIME, HIGH_THRESHOLD_RUNTIME, LAMBDA_WEIGHT_RUNTIME
     global TARGETS_DIR, OUTPUT_DIR, SCHEDULER_LOG, POLL_INTERVAL, REPLICATE_N, ENERGY_MAX_RUNTIME
 
     if args.target_dir:
@@ -1143,8 +1440,8 @@ def main() -> None:
         LOW_THRESHOLD_RUNTIME = float(args.low_threshold)
     if args.high_threshold is not None:
         HIGH_THRESHOLD_RUNTIME = float(args.high_threshold)
-    if args.state_bonus_weight is not None:
-        SQL_STATE_BONUS_WEIGHT_RUNTIME = float(args.state_bonus_weight)
+    if args.lambda_weight is not None:
+        LAMBDA_WEIGHT_RUNTIME = _lambda_weight(args.lambda_weight)
     if args.energy_max is not None:
         ENERGY_MAX_RUNTIME = max(ENERGY_MIN_RUNTIME, int(args.energy_max))
 

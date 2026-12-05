@@ -1,0 +1,1 @@
+CREATE TABLE t16 (a INT, b INT); INSERT INTO t16 VALUES (1, 2), (3, 4); SELECT a + b AS sum FROM t16 WHERE a + b > 3;

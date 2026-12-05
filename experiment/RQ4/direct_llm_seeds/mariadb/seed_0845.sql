@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c TEXT); INSERT INTO t1 VALUES ('long text value'); SELECT LENGTH(c) FROM t1;

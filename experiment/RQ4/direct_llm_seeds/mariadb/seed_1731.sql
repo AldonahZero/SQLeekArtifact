@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a VARCHAR(20)); INSERT INTO t1 VALUES ('test'); SELECT CONCAT(a, ' world') FROM t1;

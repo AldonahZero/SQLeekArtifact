@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT); INSERT INTO t1 VALUES (1),(2),(3); SELECT CONCAT('v=', a), a*1.5, a/3 FROM t1;

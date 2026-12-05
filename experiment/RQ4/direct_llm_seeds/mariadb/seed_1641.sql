@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c INT, d VARCHAR(10)); INSERT INTO t1 VALUES (1, 'a'), (2, 'b'); SELECT c, d FROM t1;

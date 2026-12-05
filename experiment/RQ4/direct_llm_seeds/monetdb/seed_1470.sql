@@ -1,0 +1,1 @@
+CREATE TABLE t20 (val INT); INSERT INTO t20 VALUES (5), (10), (15); CREATE VIEW v20 AS SELECT val, val + 1 AS next_val FROM t20; SELECT * FROM v20 WHERE next_val > 10;

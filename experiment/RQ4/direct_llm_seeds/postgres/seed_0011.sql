@@ -1,0 +1,1 @@
+CREATE TYPE seed_comp AS (id int, name text); CREATE VIEW seed_view AS SELECT id, (ROW(id, name)::seed_comp)::text AS comp_text FROM (VALUES (1, 'a'), (2, 'b')) AS v(id, name); SELECT comp_text FROM seed_view;

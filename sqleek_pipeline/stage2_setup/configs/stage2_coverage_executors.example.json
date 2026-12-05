@@ -1,0 +1,23 @@
+{
+  "postgres": {
+    "coverage_command": [
+      "/root/SQLeek/sqleek_pipeline/stage2_setup/scripts/run_with_cov.sh",
+      "postgres",
+      "-",
+      "-"
+    ],
+    "coverage_timeout_seconds": 120,
+    "env": {
+      "SQLEEK_POSTGRES_COV_IMAGE": "sqleek_postgres_18_3_asan_llvmcov"
+    }
+  },
+  "mariadb": {
+    "coverage_command": [
+      "/root/SQLeek/sqleek_pipeline/stage2_setup/scripts/run_with_cov.sh",
+      "mariadb",
+      "-",
+      "-"
+    ],
+    "coverage_timeout_seconds": 120
+  }
+}

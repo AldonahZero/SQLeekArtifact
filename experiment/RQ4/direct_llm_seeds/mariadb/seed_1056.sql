@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c VARCHAR(20)); INSERT INTO t1 VALUES ('a'),('bb'),('ccc'); SELECT c FROM t1;

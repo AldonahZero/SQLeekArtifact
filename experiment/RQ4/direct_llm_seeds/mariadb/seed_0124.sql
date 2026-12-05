@@ -1,0 +1,1 @@
+CREATE TABLE t24 (a INT); INSERT INTO t24 VALUES (0); SELECT IF(a=0, 'zero', 'nonzero') FROM t24;

@@ -1,0 +1,1 @@
+CREATE TABLE t17 (x INT); INSERT INTO t17 VALUES (1), (2), (3); SELECT x, CASE WHEN x > 1 THEN 'big' ELSE 'small' END AS size FROM t17;

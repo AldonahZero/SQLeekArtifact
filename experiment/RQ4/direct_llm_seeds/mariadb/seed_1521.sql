@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a VARCHAR(10) CHARACTER SET utf8mb4); INSERT INTO t1 VALUES ('你好'), ('😀'), ('café'); SELECT a, HEX(a), LENGTH(a), CHAR_LENGTH(a) FROM t1;

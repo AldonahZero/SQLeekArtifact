@@ -12,6 +12,7 @@ services:
       AFL_TIMEOUT: ${AFL_TIMEOUT:-1000}
       MEMORY_LIMIT: ${MEMORY_LIMIT:-4096}
       SCHEDULER_CONFIG: ${SCHEDULER_CONFIG:-}
+      SQLEEK_LAMBDA_WEIGHT: ${SQLEEK_LAMBDA_WEIGHT:-0.26}
     volumes:
       - ${SEED_DIR:-./seeds}:/workspace/seeds:ro
       - ${TARGET_DIR:-./targets}:/workspace/targets:ro

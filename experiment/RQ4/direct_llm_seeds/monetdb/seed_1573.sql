@@ -1,0 +1,1 @@
+CREATE TABLE t23 (x INT); INSERT INTO t23 VALUES (5), (10); CREATE VIEW v23 AS SELECT x, x * 2 AS double_x FROM t23; SELECT double_x FROM v23 ORDER BY double_x;

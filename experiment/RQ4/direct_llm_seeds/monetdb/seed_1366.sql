@@ -1,0 +1,1 @@
+CREATE TABLE t16 (a INT, b INT); INSERT INTO t16 VALUES (1, 2), (3, 4); SELECT a, b FROM t16 WHERE (a, b) IN ((1, 2), (5, 6));

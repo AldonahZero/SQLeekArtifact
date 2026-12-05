@@ -1,0 +1,1 @@
+CREATE TABLE t8 (c TEXT); INSERT INTO t8 VALUES ('long text value'); SELECT c FROM t8;

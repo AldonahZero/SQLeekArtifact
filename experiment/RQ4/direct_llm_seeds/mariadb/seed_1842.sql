@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c TEXT); INSERT INTO t1 VALUES ('line1\nline2'); SELECT c FROM t1;

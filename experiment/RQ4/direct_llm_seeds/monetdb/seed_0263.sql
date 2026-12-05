@@ -1,0 +1,1 @@
+CREATE TABLE t13 (name VARCHAR(20)); INSERT INTO t13 VALUES ('apple'), ('banana'); CREATE VIEW v13 AS SELECT name, CASE WHEN name LIKE 'a%' THEN 'A' ELSE 'B' END AS category FROM t13; SELECT * FROM v13;

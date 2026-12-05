@@ -1,0 +1,1 @@
+CREATE TABLE t9 (s VARCHAR(50)); INSERT INTO t9 VALUES ('hello'), ('world'); SELECT UPPER(s) FROM t9;

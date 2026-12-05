@@ -1,0 +1,1 @@
+CREATE TABLE t1 (k INT, v INT); INSERT INTO t1 VALUES (1,100),(2,200); CREATE VIEW v1 AS SELECT k, v, (SELECT MAX(v) FROM t1 t2 WHERE t2.k = t1.k) AS maxv FROM t1; SELECT k, v, maxv FROM v1 WHERE v = maxv;

@@ -1,0 +1,4 @@
+CREATE TABLE t1 (a INT, b INT);
+INSERT INTO t1 VALUES (1, 10), (2, 20), (3, 30);
+CREATE VIEW v1 AS SELECT a, b, (SELECT SUM(b) FROM t1 t2 WHERE t2.a <= t1.a) AS running_sum FROM t1;
+SELECT * FROM v1;

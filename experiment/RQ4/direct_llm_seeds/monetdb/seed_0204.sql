@@ -1,0 +1,1 @@
+CREATE TABLE t4 (name VARCHAR(50)); INSERT INTO t4 VALUES ('Alice'), ('Bob'); SELECT UPPER(name) FROM t4;

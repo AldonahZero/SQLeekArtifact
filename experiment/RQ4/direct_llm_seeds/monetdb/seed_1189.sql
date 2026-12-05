@@ -1,0 +1,1 @@
+CREATE TABLE t14 (a INT, b INT); INSERT INTO t14 VALUES (1, 2), (3, 4); SELECT a, b FROM t14 WHERE a = 1 OR b = 4;

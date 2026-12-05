@@ -1,0 +1,1 @@
+CREATE TABLE t13 (num INT); INSERT INTO t13 VALUES (1), (2), (3), (4); CREATE VIEW v13 AS SELECT num, num * num AS square FROM t13 WHERE num % 2 = 0; SELECT * FROM v13;

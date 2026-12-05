@@ -1,0 +1,1 @@
+CREATE TABLE t7 (n INT); INSERT INTO t7 VALUES (1), (2), (3); SELECT n, n * 2 AS double_n FROM t7 WHERE n BETWEEN 1 AND 2;

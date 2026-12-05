@@ -1,0 +1,1 @@
+CREATE TABLE t1 (id INT, grp INT, val INT); INSERT INTO t1 VALUES (1,1,10),(2,1,20),(3,2,30); CREATE VIEW v1 AS SELECT id, grp, val, (SELECT AVG(val) FROM t1 t2 WHERE t2.grp = t1.grp) AS avg_grp FROM t1; SELECT id, val, avg_grp FROM v1;

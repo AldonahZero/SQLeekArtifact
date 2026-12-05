@@ -1,0 +1,1 @@
+CREATE TABLE t1 (id INT, val INT); INSERT INTO t1 VALUES (1,5),(2,10); CREATE VIEW v1 AS SELECT id, val, (SELECT AVG(val) FROM t1 t2 WHERE t2.id <= t1.id) AS avg_val FROM t1; SELECT id, val, avg_val FROM v1 ORDER BY id;

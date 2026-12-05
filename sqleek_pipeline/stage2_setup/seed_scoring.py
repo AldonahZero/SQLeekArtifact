@@ -1,8 +1,8 @@
 """Seed ranking and template expansion helpers."""
 from __future__ import annotations
 
-import itertools
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -39,36 +39,45 @@ def softmax(weights: list[float]) -> list[float]:
 
 
 def expand_template(template_str: str, k: int = 10) -> list[str]:
-    """Expand(s, k): generate variants by substituting template fields with interesting values."""
-    param_grid: dict[str, list[str]] = {
-        "type_name": ["foo", "mytype", "cursor_rowtype"],
-        "type_a": ["INT", "BIGINT"],
-        "type_b": ["INT", "REAL", "BIGINT"],
-        "new_type": ["TEXT", "VARCHAR(100)", "BYTEA"],
-        "n": ["2", "10", "100"],
-        "expr": ["power(2, 30)", "i * 1000000", "2147483647"],
-    }
+    """Instantiate every supported placeholder or fail without emitting a dummy seed."""
+    if k <= 0:
+        return []
+    samples = [
+        {
+            "type_name": "foo", "type_a": "INT", "type_b": "BIGINT",
+            "new_type": "TEXT", "n": "2", "expr": "power(2, 30)",
+            "stmt_name": "sqleek_stmt_a", "attrs": "a INTEGER, b TEXT",
+            "values": "1, 'x'", "attr_name": "a",
+        },
+        {
+            "type_name": "mytype", "type_a": "BIGINT", "type_b": "REAL",
+            "new_type": "VARCHAR(100)", "n": "10", "expr": "i * 1000000",
+            "stmt_name": "sqleek_stmt_b", "attrs": "id BIGINT, label VARCHAR(32)",
+            "values": "2, 'y'", "attr_name": "id",
+        },
+        {
+            "type_name": "cursor_rowtype", "type_a": "INT", "type_b": "REAL",
+            "new_type": "BYTEA", "n": "100", "expr": "2147483647",
+            "stmt_name": "sqleek_stmt_c", "attrs": "key INTEGER, payload BYTEA",
+            "values": "3, 'payload'", "attr_name": "key",
+        },
+    ]
+    placeholders = set(re.findall(r"\{([A-Za-z_][A-Za-z_0-9]*)\}", template_str))
+    supported = set(samples[0])
+    unknown = sorted(placeholders - supported)
+    if unknown:
+        raise ValueError("unsupported template placeholders: " + ", ".join(unknown))
 
-    variants: list[str] = []
-    keys = list(param_grid.keys())
-    values = list(param_grid.values())
-    for combo in itertools.product(*values):
-        if len(variants) >= k:
-            break
-        params = dict(zip(keys, combo))
-        v = template_str
-        for key, val in params.items():
-            v = v.replace("{" + key + "}", val)
-        if "{" in v or "}" in v:
-            continue
-        variants.append(v.rstrip() + "\n")
-
-    if not variants:
-        variants = ["SELECT 1;\n"]
-    while len(variants) < k:
-        variants.append(variants[0])
-    return variants[:k]
-
+    variants = []
+    for index in range(k):
+        params = samples[index % len(samples)]
+        rendered = template_str
+        for key, value in params.items():
+            rendered = rendered.replace("{" + key + "}", value)
+        if re.search(r"\{[A-Za-z_][A-Za-z_0-9]*\}", rendered):
+            raise ValueError("template contains an unresolved placeholder")
+        variants.append(rendered.rstrip() + "\n")
+    return variants
 
 def write_seed(path: Path, sql: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

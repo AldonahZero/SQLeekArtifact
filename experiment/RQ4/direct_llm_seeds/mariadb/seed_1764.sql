@@ -1,0 +1,1 @@
+CREATE TABLE t14 (a TEXT); INSERT INTO t14 VALUES ('line1\nline2'),(REPEAT('x',1000)),(''); SELECT a FROM t14;

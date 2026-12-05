@@ -1,0 +1,1 @@
+CREATE TABLE t17 (id INT, val INT); INSERT INTO t17 VALUES (1, 10), (2, 20); SELECT id, val FROM t17 WHERE val > (SELECT MIN(val) FROM t17);

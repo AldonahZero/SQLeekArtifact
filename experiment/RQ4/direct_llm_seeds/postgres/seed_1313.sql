@@ -1,0 +1,2 @@
+SELECT textout('line1
+line2'::text);

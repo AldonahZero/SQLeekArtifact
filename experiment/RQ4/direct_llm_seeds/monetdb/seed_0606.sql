@@ -1,0 +1,1 @@
+CREATE TABLE t6 (k INT, v VARCHAR(10)); INSERT INTO t6 VALUES (1, 'a'), (2, 'b'); SELECT k, UPPER(v) AS uv FROM t6;

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c VARCHAR(50)); INSERT INTO t1 VALUES ('hello'), ('world'), (NULL); SELECT c FROM t1;

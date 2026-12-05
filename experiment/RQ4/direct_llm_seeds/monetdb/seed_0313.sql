@@ -1,0 +1,1 @@
+CREATE TABLE t13 (x INT, y INT); INSERT INTO t13 VALUES (1, 2), (3, 4); SELECT x, y FROM t13 WHERE x < y AND y < 5;

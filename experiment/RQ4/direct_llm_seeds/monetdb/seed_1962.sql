@@ -1,0 +1,1 @@
+CREATE TABLE t12 (str VARCHAR(20)); INSERT INTO t12 VALUES ('hello'), ('world'); CREATE VIEW v12 AS SELECT CONCAT(str, '!') AS exclaim FROM t12; SELECT * FROM v12;

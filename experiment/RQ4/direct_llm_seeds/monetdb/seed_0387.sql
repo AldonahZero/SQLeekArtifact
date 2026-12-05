@@ -1,0 +1,1 @@
+CREATE TABLE t12 (name VARCHAR(20)); INSERT INTO t12 VALUES ('apple'), ('banana'); CREATE VIEW v12 AS SELECT name, LENGTH(name) AS len FROM t12; SELECT * FROM v12;

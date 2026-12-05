@@ -1,0 +1,1 @@
+CREATE TABLE t16 (txt VARCHAR(10)); INSERT INTO t16 VALUES ('abc'), ('def'); SELECT txt, LENGTH(txt) AS len FROM t16;

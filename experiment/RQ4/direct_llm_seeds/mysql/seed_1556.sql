@@ -1,0 +1,1 @@
+CREATE TABLE t1 (id INT, v INT); INSERT INTO t1 VALUES (1,5),(2,6); CREATE VIEW v1 AS SELECT id, (SELECT v FROM t1 t2 WHERE t2.id = t1.id) AS vv FROM t1; SELECT id, vv, vv FROM v1;

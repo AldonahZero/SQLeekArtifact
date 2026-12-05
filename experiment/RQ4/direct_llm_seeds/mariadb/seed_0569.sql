@@ -1,0 +1,1 @@
+CREATE TABLE t19 (c SET('x','y','z')); INSERT INTO t19 VALUES ('x,z'); SELECT c FROM t19;

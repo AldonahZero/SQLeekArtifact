@@ -1,0 +1,1 @@
+CREATE TABLE t13 (num INT); INSERT INTO t13 VALUES (1), (2), (3); CREATE VIEW v13 AS SELECT num, CASE WHEN num = 1 THEN 'one' WHEN num = 2 THEN 'two' ELSE 'many' END AS word FROM t13; SELECT * FROM v13;

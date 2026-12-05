@@ -1,0 +1,1 @@
+CREATE TABLE t9 (x INT, y INT); INSERT INTO t9 VALUES (5, 6), (7, 8); SELECT x, y, x + y AS sum FROM t9 ORDER BY sum DESC;

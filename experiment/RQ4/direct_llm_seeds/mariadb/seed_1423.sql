@@ -1,0 +1,1 @@
+CREATE TABLE t23 (c INT); INSERT INTO t23 VALUES (1); SELECT IF(c=1, 'yes', 'no') FROM t23;

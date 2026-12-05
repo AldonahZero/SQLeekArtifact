@@ -7,6 +7,9 @@ set -euo pipefail
 PG_SRC="${1:-/tmp/pg_src}"
 cd "$PG_SRC"
 
+# Configure first: fresh worktrees do not have config.status for make clean.
+./configure --without-readline --without-zlib --without-openssl
+
 if [[ "${SQLEEK_CODEQL_SKIP_MAKE_CLEAN:-}" != 1 ]]; then
   if [[ -f GNUmakefile ]] || [[ -f Makefile ]]; then
     make clean
@@ -14,4 +17,4 @@ if [[ "${SQLEEK_CODEQL_SKIP_MAKE_CLEAN:-}" != 1 ]]; then
 fi
 
 ./configure --without-readline --without-zlib --without-openssl
-make -j"$(nproc)"
+make -j"${SQLEEK_BUILD_JOBS:-$(nproc)}"

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a VARCHAR(10)); INSERT INTO t1 VALUES ('hello'); SELECT REPLACE(a, 'l', 'x') FROM t1;

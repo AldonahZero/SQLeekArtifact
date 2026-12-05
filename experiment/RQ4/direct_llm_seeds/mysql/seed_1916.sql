@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a INT, b INT); CREATE TABLE t2 (c INT, d INT); INSERT INTO t1 VALUES (1,2),(3,4); INSERT INTO t2 VALUES (1,10),(3,30); CREATE VIEW v1 AS SELECT t1.a, t1.b, (SELECT MAX(t2.d) FROM t2 WHERE t2.c = t1.a) AS m FROM t1; SELECT a, b, m, a + b + m AS sum_all FROM v1;

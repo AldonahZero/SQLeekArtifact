@@ -1,0 +1,1 @@
+CREATE TABLE t3 (x INT, y INT); INSERT INTO t3 VALUES (1, 10), (2, 20), (3, 30); SELECT x, y, x + y AS sum FROM t3 ORDER BY x;

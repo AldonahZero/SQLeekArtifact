@@ -1,0 +1,1 @@
+CREATE TABLE t14 (n INT); INSERT INTO t14 VALUES (5), (10); SELECT n, n * n AS square FROM t14;

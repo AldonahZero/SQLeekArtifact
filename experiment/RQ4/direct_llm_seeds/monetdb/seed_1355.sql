@@ -1,0 +1,1 @@
+CREATE TABLE t5 (a INT, b INT); INSERT INTO t5 VALUES (1, 2), (3, 4); CREATE VIEW v5 AS SELECT a, b, a * b AS product FROM t5; SELECT * FROM v5 ORDER BY product DESC;

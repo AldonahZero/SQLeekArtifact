@@ -64,6 +64,9 @@ def load_llm_config(env_path: Path | str = DEFAULT_ENV_PATH) -> LLMConfig:
     file_values = _load_env_file(Path(env_path))
     skill_dir = Path(_env("SQLEEK_LLM_SKILL_DIR", file_values, str(DEFAULT_SKILL_DIR)))
     usage_log_value = _env("SQLEEK_LLM_USAGE_LOG", file_values)
+    run_dir = os.environ.get("SQLEEK_RUN_DIR")
+    if run_dir and not os.environ.get("SQLEEK_LLM_USAGE_LOG"):
+        usage_log_value = str(Path(run_dir) / "llm_usage.jsonl")
     return LLMConfig(
         enabled=_env("SQLEEK_LLM_ENABLED", file_values, "0").lower() in {"1", "true", "yes"},
         provider=_env("SQLEEK_LLM_PROVIDER", file_values, "openai"),
@@ -106,6 +109,12 @@ class OpenAILLMClient:
         # Ensure we never hang indefinitely even if an OpenAI-compatible endpoint is unreachable.
         # The SDK uses its own internal retry logic; we keep a hard upper bound per request here.
         try:
+            request_options = {}
+            thinking_mode = os.environ.get("SQLEEK_DEEPSEEK_THINKING", "").strip().lower()
+            if thinking_mode and self.config.model.startswith("deepseek-"):
+                if thinking_mode not in {"enabled", "disabled"}:
+                    raise ValueError("SQLEEK_DEEPSEEK_THINKING must be enabled or disabled")
+                request_options["extra_body"] = {"thinking": {"type": thinking_mode}}
             response = self._client.chat.completions.create(
                 model=self.config.model,
                 temperature=temperature,
@@ -114,6 +123,7 @@ class OpenAILLMClient:
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
+                **request_options,
             )
         except Exception as exc:
             self._record_usage(None, temperature=temperature, error=repr(exc))

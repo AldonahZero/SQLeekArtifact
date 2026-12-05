@@ -1,0 +1,1 @@
+CREATE TABLE t7 (s VARCHAR(10)); INSERT INTO t7 VALUES ('abc'), ('def'); CREATE VIEW v7 AS SELECT s || 'x' AS concat_s FROM t7; SELECT * FROM v7;

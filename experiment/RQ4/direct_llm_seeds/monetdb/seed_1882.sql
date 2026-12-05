@@ -1,0 +1,1 @@
+CREATE TABLE t7 (id INT, val INT); INSERT INTO t7 VALUES (1, 5), (2, 10), (3, 15); CREATE VIEW v7 AS SELECT id, val, (SELECT MAX(val) FROM t7) AS max_val FROM t7; SELECT * FROM v7 WHERE val = max_val;

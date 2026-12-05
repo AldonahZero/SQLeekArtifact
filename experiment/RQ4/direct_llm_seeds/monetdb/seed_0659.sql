@@ -1,0 +1,1 @@
+CREATE TABLE t9 (id INT, amount DECIMAL(10,2)); INSERT INTO t9 VALUES (1, 100.50), (2, 200.75); CREATE VIEW v9 AS SELECT id, amount * 2 AS double_amount FROM t9; SELECT * FROM v9;

@@ -1,0 +1,1 @@
+CREATE TABLE t10 (id INT, val INT); INSERT INTO t10 VALUES (1, 100), (2, 200); CREATE VIEW v10 AS SELECT id, val, val * 2 AS double_val FROM t10; SELECT * FROM v10;

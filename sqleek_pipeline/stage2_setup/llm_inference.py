@@ -17,6 +17,7 @@ def infer_sql_template(
     chain: list[dict[str, Any]],
     source_contexts: dict[str, str],
     phi_hints: list[str],
+    request_state_ops: bool = False,
 ) -> dict[str, Any]:
     """Core LLM inference: callchain + source contexts -> SQL template + clauses."""
     chain_sorted = sorted(chain, key=lambda x: int(x.get("depth") or 999))
@@ -39,6 +40,22 @@ def infer_sql_template(
             .replace("{{source_context}}", ctx_str)
             .replace("{{phi_hints}}", phi_hint_str)
         )
+        if request_state_ops:
+            system_prompt += (
+                "\n\nAdditionally return a JSON field state_ops alongside the unchanged SQL template: "
+                "an array of objects {id, op_type, object_key, func, line, evidence, sql_stmt_index, "
+                "sql_placeholder, depends_on, dependency_evidence}. "
+                "op_type must be Establish, Mutate, Invalidate, or Reuse. Use a source line number and "
+                "quote one exact source-code line as evidence from the supplied source context. "
+                "sql_stmt_index is the 1-based statement number in the SQL template. sql_placeholder is "
+                "the name inside braces of the SQL template object representing the same object; use an "
+                "empty string if no single placeholder identifies it. For every Reuse operation, "
+                "depends_on must list IDs of preceding Mutate or Invalidate operations on the same object "
+                "whose state it reads. dependency_evidence must be an array of {func, line, evidence} "
+                "entries quoting exact source lines that show this read-after-update dependency. Do not "
+                "infer StateDependent from statement order alone. If the dependency cannot be grounded, "
+                "omit the Reuse operation or return state_ops as an empty array. Do not change the SQL template."
+            )
         text = client.complete(system_prompt, "", temperature=0.2)
     except Exception as e:
         return {

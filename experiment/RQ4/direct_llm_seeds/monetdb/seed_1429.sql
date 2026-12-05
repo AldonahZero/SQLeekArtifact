@@ -1,0 +1,1 @@
+CREATE TABLE t4 (name VARCHAR(10), score INT); INSERT INTO t4 VALUES ('a', 10), ('b', 20); CREATE VIEW v4 AS SELECT name FROM t4 WHERE score > (SELECT AVG(score) FROM t4); SELECT * FROM v4;

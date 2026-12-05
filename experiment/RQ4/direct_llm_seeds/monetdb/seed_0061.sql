@@ -1,0 +1,1 @@
+CREATE TABLE t11 (id INT, val INT); INSERT INTO t11 VALUES (1, 10), (2, 20); CREATE VIEW v11 AS SELECT id, val, CASE WHEN val > 15 THEN 'high' ELSE 'low' END AS category FROM t11; SELECT * FROM v11;

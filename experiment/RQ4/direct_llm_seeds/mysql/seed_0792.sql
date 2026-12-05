@@ -1,0 +1,4 @@
+CREATE TABLE t1 (id INT, val INT);
+INSERT INTO t1 VALUES (1, 100), (2, 200), (3, 300);
+CREATE VIEW v1 AS SELECT id, val, (SELECT COUNT(*) FROM t1 t2 WHERE t2.val < t1.val) AS cnt FROM t1;
+SELECT * FROM v1 WHERE cnt > 0;

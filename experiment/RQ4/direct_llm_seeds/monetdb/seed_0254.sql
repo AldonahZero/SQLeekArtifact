@@ -1,0 +1,1 @@
+CREATE TABLE t4 (val INT); INSERT INTO t4 VALUES (5), (15), (25); CREATE VIEW v4 AS SELECT val, val * 2 AS double_val FROM t4 WHERE val > 10; SELECT * FROM v4;

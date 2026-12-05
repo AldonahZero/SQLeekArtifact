@@ -283,6 +283,8 @@ run_mysql_sqlright() {
     export SQLEEK_START_CORE="${INSTANCE_ID}"
     export SQLEEK_NUM_CONCURRENT="${NUM_CONCURRENT:-1}"
     export SQLEEK_LOG_DIR="$LOG_DIR"
+    export SQLEEK_STATE_EVENT_DIR="${SQLEEK_STATE_EVENT_DIR:-$RUN_OUTPUT/${DBMS}_memory/default/state_events}"
+    mkdir -p "$SQLEEK_STATE_EVENT_DIR"
     export SQLEEK_ENERGY_FILE="${SQLEEK_ENERGY_FILE:-$RUN_OUTPUT/${DBMS}_memory/.deferred/energy.tsv}"
     export SQLEEK_ENERGY_TRACE="${SQLEEK_ENERGY_TRACE:-$RUN_OUTPUT/${DBMS}_memory/default/sqleek_energy_trace.tsv}"
     export SQLEEK_ENERGY_UNIT_MUTATIONS="${SQLEEK_ENERGY_UNIT_MUTATIONS:-25}"
@@ -355,6 +357,8 @@ run_postgresql_sqlright() {
     export SQLEEK_START_CORE="${INSTANCE_ID}"
     export SQLEEK_NUM_CONCURRENT="${NUM_CONCURRENT:-1}"
     export SQLEEK_LOG_DIR="$LOG_DIR"
+    export SQLEEK_STATE_EVENT_DIR="${SQLEEK_STATE_EVENT_DIR:-$RUN_OUTPUT/${DBMS}_memory/default/state_events}"
+    mkdir -p "$SQLEEK_STATE_EVENT_DIR"
     export SQLEEK_ENERGY_FILE="${SQLEEK_ENERGY_FILE:-$RUN_OUTPUT/${DBMS}_memory/.deferred/energy.tsv}"
     export SQLEEK_ENERGY_TRACE="${SQLEEK_ENERGY_TRACE:-$RUN_OUTPUT/${DBMS}_memory/default/sqleek_energy_trace.tsv}"
     export SQLEEK_ENERGY_UNIT_MUTATIONS="${SQLEEK_ENERGY_UNIT_MUTATIONS:-25}"
@@ -429,6 +433,8 @@ run_monetdb_sqlright() {
   fi
   local monetdb_afl_timeout="${SQLEEK_MONETDB_AFL_TIMEOUT:-20000}"
   local target_wrapper="$STAGE_DIR/docker/common/monetdb_single_wrapper.sh"
+  export SQLEEK_STATE_EVENT_DIR="${SQLEEK_STATE_EVENT_DIR:-$RUN_OUTPUT/${DBMS}_memory/default/state_events}"
+  mkdir -p "$SQLEEK_STATE_EVENT_DIR"
   local fuzz_command="$sqlright_work/afl-fuzz -t ${monetdb_afl_timeout}+ -m $MEMORY_LIMIT -i $sqlright_work/inputs -o $afl_output_arg $afl_sync_args -c ${INSTANCE_ID} -O ${SQLRIGHT_ORACLE:-NOREC} ${AFL_EXTRA_ARGS:-} -- $target_wrapper @@"
   start_fuzzer_stats_compat "$fuzzer_dir" "$fuzz_command"
 

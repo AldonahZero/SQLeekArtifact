@@ -1,0 +1,1 @@
+CREATE TABLE t7 (k INT, v VARCHAR(10)); INSERT INTO t7 VALUES (1, 'one'), (2, 'two'); CREATE VIEW v7 AS SELECT k, UPPER(v) AS upper_v FROM t7; SELECT * FROM v7;

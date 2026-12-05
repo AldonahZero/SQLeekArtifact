@@ -1,0 +1,1 @@
+CREATE TABLE t25 (c INT ZEROFILL, d VARCHAR(10)); INSERT INTO t25 VALUES (7,'seven'), (0,'zero'); SELECT c, d, CONCAT(c, d) FROM t25;

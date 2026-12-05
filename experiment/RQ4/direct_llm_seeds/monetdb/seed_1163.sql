@@ -1,0 +1,1 @@
+CREATE TABLE t13 (x INT, y INT); INSERT INTO t13 VALUES (1, 1), (2, 2); SELECT x, y, x + y AS s FROM t13 WHERE x = y;

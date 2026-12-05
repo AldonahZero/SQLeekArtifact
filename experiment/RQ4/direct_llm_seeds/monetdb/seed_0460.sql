@@ -1,0 +1,1 @@
+CREATE TABLE t10 (id INT, parent_id INT); INSERT INTO t10 VALUES (1, NULL), (2, 1), (3, 1); CREATE VIEW v10 AS SELECT id, parent_id FROM t10 WHERE parent_id IS NOT NULL; SELECT * FROM v10;

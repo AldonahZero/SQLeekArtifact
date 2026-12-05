@@ -1,0 +1,1 @@
+CREATE TABLE t19 (id INT, name VARCHAR(20)); INSERT INTO t19 VALUES (1, 'Alice'), (2, 'Bob'); CREATE VIEW v19 AS SELECT id FROM t19 WHERE name = 'Alice'; SELECT * FROM v19;

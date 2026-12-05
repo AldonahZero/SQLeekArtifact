@@ -1,0 +1,1 @@
+CREATE TABLE t23 (a INT); INSERT INTO t23 VALUES (1),(2); SELECT a, a*1.0, a/3, -a FROM t23;

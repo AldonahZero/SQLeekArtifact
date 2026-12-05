@@ -1,0 +1,1 @@
+CREATE TABLE t13 (a INT, b INT); INSERT INTO t13 VALUES (1, 2), (3, 4); SELECT a, b, CASE WHEN a > b THEN 'a>b' ELSE 'a<=b' END AS cmp FROM t13;

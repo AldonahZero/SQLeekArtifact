@@ -1,0 +1,1 @@
+CREATE TABLE t10 (id INT, name VARCHAR(50)); INSERT INTO t10 VALUES (1, 'A'), (2, 'B'); SELECT id, name FROM t10 ORDER BY id DESC;

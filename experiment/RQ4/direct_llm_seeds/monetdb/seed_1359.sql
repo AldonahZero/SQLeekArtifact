@@ -1,0 +1,1 @@
+CREATE TABLE t9 (a INT, b INT); INSERT INTO t9 VALUES (1, NULL), (2, 3); SELECT COALESCE(b, 0) AS b_coalesced FROM t9;

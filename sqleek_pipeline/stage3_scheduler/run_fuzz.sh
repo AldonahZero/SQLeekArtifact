@@ -93,8 +93,8 @@ prefilter_seeds() {
   if [[ -n "${SQLEEK_HIGH_THRESHOLD:-}" ]]; then
     extra_args+=(--high-threshold "$SQLEEK_HIGH_THRESHOLD")
   fi
-  if [[ -n "${SQLEEK_STATE_BONUS_WEIGHT:-}" ]]; then
-    extra_args+=(--state-bonus-weight "$SQLEEK_STATE_BONUS_WEIGHT")
+  if [[ -n "${SQLEEK_LAMBDA_WEIGHT:-}" ]]; then
+    extra_args+=(--lambda-weight "$SQLEEK_LAMBDA_WEIGHT")
   fi
   python3 "/root/SQLeek/sqleek_pipeline/stage3_scheduler/seed_scheduler.py" \
     --mode prefilter \
@@ -303,6 +303,7 @@ for dbms in "${DBMS_LIST[@]}"; do
     -e SQUIRREL_BOTH_MERGE_AND_UNMERGE=1 \
     -v "$seed_dir:/sqleek_seeds:ro" \
     -v "$host_out:/fuzz_output" \
+    -v "$SQLEEK_ROOT/sqleek_pipeline/stage2_setup/sql_template_matcher.py:/workspace/sql_template_matcher.py:ro" \
     -v "$SQLEEK_QUEUE_FILTER_SO:/workspace/sqleek_queue_filter.so:ro" \
     -v "$PATCH_SCRIPT_HOST:/sqleek_patch_reset.py:ro" \
     "$image" bash -lc '

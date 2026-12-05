@@ -1,0 +1,1 @@
+CREATE TABLE t1 (id INT, val INT); INSERT INTO t1 VALUES (1,5),(2,5); CREATE VIEW v1 AS SELECT id, val, (SELECT COUNT(*) FROM t1 t2 WHERE t2.val = t1.val) AS same_val FROM t1; SELECT id, val, same_val FROM v1;

@@ -1,0 +1,1 @@
+CREATE TABLE t20 (x INT, y INT); INSERT INTO t20 VALUES (10, 20), (30, 40); SELECT x, y, x - y AS diff FROM t20;

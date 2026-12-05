@@ -1,0 +1,1 @@
+CREATE TABLE t21 (id INT, val VARCHAR(10)); INSERT INTO t21 VALUES (1, 'a'), (2, 'b'); SELECT id FROM t21 WHERE val = (SELECT MIN(val) FROM t21);

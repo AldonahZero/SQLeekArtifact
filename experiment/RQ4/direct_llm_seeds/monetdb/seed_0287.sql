@@ -1,0 +1,1 @@
+CREATE TABLE t12 (a VARCHAR(5), b VARCHAR(5)); INSERT INTO t12 VALUES ('a', 'b'), ('c', 'd'); CREATE VIEW v12 AS SELECT a || b AS concat FROM t12; SELECT * FROM v12;

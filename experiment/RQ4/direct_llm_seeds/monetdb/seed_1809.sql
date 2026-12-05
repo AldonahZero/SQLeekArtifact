@@ -1,0 +1,1 @@
+CREATE TABLE t9 (id INT, name VARCHAR(20)); INSERT INTO t9 VALUES (1, 'John'), (2, 'Jane'); CREATE VIEW v9 AS SELECT id, name FROM t9 WHERE id = (SELECT MAX(id) FROM t9); SELECT * FROM v9;

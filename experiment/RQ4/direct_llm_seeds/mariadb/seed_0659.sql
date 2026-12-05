@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c TEXT); INSERT INTO t1 VALUES ('multi word text'); SELECT UPPER(c) FROM t1;

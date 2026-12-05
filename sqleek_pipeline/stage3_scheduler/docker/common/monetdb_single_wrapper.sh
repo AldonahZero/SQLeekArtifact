@@ -91,7 +91,8 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 set +e
-timeout "$TIMEOUT_SECONDS" "$MCLIENT" -p "$port" -f sql < "$sql_copy" >/dev/null 2>&1
+client_log="$run_tmp/mclient.out"
+timeout "$TIMEOUT_SECONDS" "$MCLIENT" -p "$port" -f sql < "$sql_copy" >"$client_log" 2>&1
 client_rc=$?
 set -e
 
@@ -100,6 +101,49 @@ set -e
 if ! kill -0 "$server_pid" >/dev/null 2>&1; then
   wait "$server_pid" >/dev/null 2>&1 || true
   exit 1
+fi
+
+if [ -n "${SQLEEK_STATE_EVENT_DIR:-}" ]; then
+  export SQLEEK_STATE_EVENTS="${SQLEEK_STATE_EVENTS:-$SQLEEK_STATE_EVENT_DIR/monetdb_wrapper.jsonl}"
+fi
+if [ -n "${SQLEEK_STATE_EVENTS:-}" ]; then
+  python3 - "$INPUT" "$SQLEEK_STATE_EVENTS" "$client_rc" "$client_log" <<'PY'
+import fcntl
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/opt/sqleek/stage3_scheduler")
+from state_progress import split_sql_statements
+
+input_path, event_path = Path(sys.argv[1]), Path(sys.argv[2])
+try:
+    client_rc = int(sys.argv[3])
+except ValueError:
+    client_rc = 1
+sql_bytes = input_path.read_bytes()
+sql = sql_bytes.decode("utf-8", errors="replace")
+log_text = Path(sys.argv[4]).read_text(encoding="utf-8", errors="replace")
+failed = client_rc != 0 or any(token in log_text.upper() for token in ("!ERROR", "ERROR:", "SYNTAX ERROR"))
+statements = split_sql_statements(sql)
+row = {
+    "seed_file": input_path.name,
+    "input_sha256": hashlib.sha256(sql_bytes).hexdigest(),
+    "events": [
+        {"event_kind": "script_execution", "statement_index": 0,
+         "sql": sql, "success": not failed}
+    ] if statements else [],
+    "complete_execution": bool(statements) and not failed,
+}
+event_path.parent.mkdir(parents=True, exist_ok=True)
+with event_path.open("a", encoding="utf-8") as stream:
+    fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    stream.flush()
+    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+PY
 fi
 
 case "$client_rc" in

@@ -1,0 +1,1 @@
+CREATE TABLE t1 (a CHAR(10)); INSERT INTO t1 VALUES ('abc'), ('  x  '), (NULL), ('1234567890'); SELECT a FROM t1;

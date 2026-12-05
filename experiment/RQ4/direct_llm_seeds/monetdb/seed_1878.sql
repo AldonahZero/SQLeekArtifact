@@ -1,0 +1,1 @@
+CREATE TABLE t3 (id INT, name VARCHAR(30)); INSERT INTO t3 VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Charlie'); CREATE VIEW v3 AS SELECT id, UPPER(name) AS uname FROM t3; SELECT * FROM v3 WHERE id IN (1,3) ORDER BY id;

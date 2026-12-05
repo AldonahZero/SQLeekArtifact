@@ -1,0 +1,1 @@
+CREATE TABLE t9 (id INT, name VARCHAR(20)); INSERT INTO t9 VALUES (1, 'a'), (2, 'b'); SELECT COUNT(*) FROM t9;

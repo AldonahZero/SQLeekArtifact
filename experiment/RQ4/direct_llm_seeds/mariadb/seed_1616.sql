@@ -1,0 +1,1 @@
+CREATE TABLE t16 (a INT, b VARCHAR(10)); INSERT INTO t16 VALUES (1,'one'),(2,'two'); SELECT CONCAT(a,':',b) FROM t16;

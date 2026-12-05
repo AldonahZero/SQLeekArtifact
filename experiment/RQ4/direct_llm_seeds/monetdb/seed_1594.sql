@@ -1,0 +1,1 @@
+CREATE TABLE t19 (x INT, y INT); INSERT INTO t19 VALUES (1, 2), (3, 4); SELECT x + y AS sum FROM t19;

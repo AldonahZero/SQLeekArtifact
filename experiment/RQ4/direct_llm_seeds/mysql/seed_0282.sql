@@ -1,0 +1,1 @@
+CREATE TABLE t1 (id INT, val INT); INSERT INTO t1 VALUES (1,10),(2,20); CREATE VIEW v1 AS SELECT id, val, (SELECT COUNT(*) FROM t1 t2 WHERE t2.id = t1.id) AS cnt FROM t1; SELECT id, val, cnt FROM v1 WHERE cnt > 0;

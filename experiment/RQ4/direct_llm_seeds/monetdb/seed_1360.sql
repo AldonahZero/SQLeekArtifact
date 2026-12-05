@@ -1,0 +1,1 @@
+CREATE TABLE t10 (id INT, parent_id INT); INSERT INTO t10 VALUES (1, NULL), (2, 1), (3, 1); WITH RECURSIVE cte AS (SELECT id, parent_id FROM t10 WHERE parent_id IS NULL UNION ALL SELECT t.id, t.parent_id FROM t10 t JOIN cte ON t.parent_id = cte.id) SELECT * FROM cte;

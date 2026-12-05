@@ -1,0 +1,1 @@
+CREATE TABLE t22 (id INT, name VARCHAR(20)); INSERT INTO t22 VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Charlie'); CREATE VIEW v22 AS SELECT id, name FROM t22 WHERE id IN (SELECT id FROM t22 WHERE name LIKE 'A%'); SELECT * FROM v22;

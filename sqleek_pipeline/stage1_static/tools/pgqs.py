@@ -38,13 +38,20 @@ except ImportError:  # Direct execution: python3 tools/pgqs.py
         rule_signature,
     )
 
+try:
+    from .patch_diff import compare_patch_results
+except ImportError:
+    from patch_diff import compare_patch_results
+
 ROOT = Path("/root/SQLeek")
 STAGE1 = ROOT / "sqleek_pipeline" / "stage1_static"
-OUT_DIR = STAGE1 / "output"
+RUN_DIR = Path(os.environ["SQLEEK_RUN_DIR"]) if os.environ.get("SQLEEK_RUN_DIR") else None
+RUN_STAGE1 = RUN_DIR / "sqleek_pipeline" / "stage1_static" if RUN_DIR else STAGE1
+OUT_DIR = RUN_STAGE1 / "output"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 CURRENT_DBMS = os.environ.get("SQLEEK_DBMS", "postgres").lower()
-QL_OUT = STAGE1 / "queries" / "pgqs.ql"
+QL_OUT = RUN_STAGE1 / "queries" / "pgqs.ql"
 SYNTH_LOG = OUT_DIR / "pgqs_synthesis_log.json"
 RULE_IR_OUT = OUT_DIR / "pgqs_rule_ir.json"
 
@@ -60,17 +67,25 @@ SCORE_THRESHOLD = float(os.environ.get("PGQS_SCORE_THRESHOLD", "0.6"))
 LLM_TIMEOUT_SECONDS = int(os.environ.get("PGQS_LLM_TIMEOUT_SECONDS", "70"))
 
 
-def configure_dbms(dbms: str) -> None:
-    global CURRENT_DBMS, QL_OUT, SYNTH_LOG, RULE_IR_OUT
+def configure_dbms(dbms: str, run_dir: Path | None = None) -> None:
+    global CURRENT_DBMS, RUN_DIR, RUN_STAGE1, OUT_DIR, PATCH_FEATURES, DB_PATHS
+    global QL_OUT, SYNTH_LOG, RULE_IR_OUT
 
     CURRENT_DBMS = dbms
     os.environ["SQLEEK_DBMS"] = dbms
+    if run_dir is not None:
+        RUN_DIR = run_dir
+    RUN_STAGE1 = RUN_DIR / "sqleek_pipeline" / "stage1_static" if RUN_DIR else STAGE1
+    OUT_DIR = RUN_STAGE1 / "output"
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    PATCH_FEATURES = OUT_DIR / "patch_features.json"
+    DB_PATHS = OUT_DIR / "db_paths.json"
     if dbms == "postgres":
-        QL_OUT = STAGE1 / "queries" / "pgqs.ql"
+        QL_OUT = RUN_STAGE1 / "queries" / "pgqs.ql"
         SYNTH_LOG = OUT_DIR / "pgqs_synthesis_log.json"
         RULE_IR_OUT = OUT_DIR / "pgqs_rule_ir.json"
     else:
-        QL_OUT = STAGE1 / "queries" / f"{dbms}_pgqs.ql"
+        QL_OUT = RUN_STAGE1 / "queries" / f"{dbms}_pgqs.ql"
         SYNTH_LOG = OUT_DIR / f"{dbms}_pgqs_synthesis_log.json"
         RULE_IR_OUT = OUT_DIR / f"{dbms}_pgqs_rule_ir.json"
 
@@ -319,6 +334,11 @@ def run_ql_query(ql_path: Path, db_path: str) -> tuple[bool, list[list[str]], st
         return False, [], "TIMEOUT"
     except Exception as exc:
         return False, [], str(exc)
+    finally:
+        try:
+            os.unlink(out_csv)
+        except OSError:
+            pass
 
 
 def compute_score(rows_before: list[list[str]], rows_after: list[list[str]], priority_fns: set[str]) -> dict:
@@ -545,7 +565,29 @@ def pgqs() -> dict:
         db_paths = json.loads(DB_PATHS.read_text(encoding="utf-8"))
     db_before = str(db_paths.get("db_before", ""))
     db_after = str(db_paths.get("db_after", ""))
-    dual_available = bool(db_paths.get("dual_available")) and db_before and db_after
+    require_patch_diff = os.environ.get("PGQS_REQUIRE_PATCH_DIFF", "0").lower() in {"1", "true", "yes"}
+    pair_fix_id = str(db_paths.get("fix_commit") or "")
+    try:
+        dual_available = (
+            bool(db_paths.get("dual_available"))
+            and bool(db_before) and bool(db_after)
+            and Path(db_before).is_dir() and Path(db_after).is_dir()
+            and Path(db_before).resolve() != Path(db_after).resolve()
+        )
+    except OSError:
+        dual_available = False
+    pair_matches_fix = True
+    # In strict mode, the pair manifest must identify this exact fix and both revisions.
+    if require_patch_diff:
+        expected_parent = str(db_paths.get("before_commit") or "")
+        expected_fix = str(db_paths.get("after_commit") or "")
+        pair_matches_fix = bool(
+            dual_available and fix_id and pair_fix_id.lower() == fix_id.lower()
+            and expected_fix.lower() == fix_id.lower()
+            and expected_parent and expected_parent.lower() != expected_fix.lower()
+            and db_paths.get("before_source") and db_paths.get("after_source")
+        )
+    differential_available = dual_available and pair_matches_fix
 
     # Important: config.env is not automatically sourced into the process environment.
     # Use the shared LLM config loader so Stage 1 behaves consistently with llm/client.py.
@@ -561,7 +603,7 @@ def pgqs() -> dict:
         llm_enabled = os.environ.get("SQLEEK_LLM_ENABLED", "0").lower() in {"1", "true", "yes"}
     keep_manual_query = should_keep_manual_dbms_query(CURRENT_DBMS)
     mode = "manual_non_postgres" if keep_manual_query else ("llm" if llm_enabled else "fallback_no_llm")
-    print(f"[pgqs] mode={mode} dual_available={dual_available}", flush=True)
+    print(f"[pgqs] mode={mode} dual_available={differential_available}", flush=True)
     prior_candidates = load_rule_ir_candidates()
     rule_candidates: list[dict] = prior_candidates
     validated_rules: list[dict] = [
@@ -574,7 +616,17 @@ def pgqs() -> dict:
         "algorithm": "PGQS",
         "k_max": K_MAX,
         "weights": {"w1": W1, "w2": W2, "w3": W3},
-        "dual_available": dual_available,
+        "dual_available": differential_available,
+        "patch_diff": {
+            "required": require_patch_diff,
+            "available": differential_available,
+            "fix_commit": fix_id or None,
+            "pair_fix_commit": pair_fix_id or None,
+            "before_commit": db_paths.get("before_commit"),
+            "after_commit": db_paths.get("after_commit"),
+            "db_before": db_before or None,
+            "db_after": db_after or None,
+        },
         "dbms": CURRENT_DBMS,
         "ql_output": str(QL_OUT),
         "rule_ir_output": str(RULE_IR_OUT),
@@ -702,21 +754,47 @@ def pgqs() -> dict:
             continue
         print(f"[pgqs] iter={i}: compiled_ok", flush=True)
 
-        if dual_available:
+        rows_b: list[list[str]] = []
+        rows_a: list[list[str]] = []
+        patch_validation = None
+        if differential_available:
             ok_b, rows_b, err_b = run_ql_query(QL_OUT, db_before)
             ok_a, rows_a, err_a = run_ql_query(QL_OUT, db_after)
             iter_log["db_before_ok"] = ok_b
             iter_log["db_after_ok"] = ok_a
             if ok_b and ok_a:
                 scores = compute_score(rows_b, rows_a, priority_fns)
+                if require_patch_diff:
+                    patch_validation = compare_patch_results(
+                        rows_b, rows_a,
+                        str(db_paths["before_source"]),
+                        str(db_paths["after_source"]),
+                        psi.get("affected_files") or [],
+                    )
+                    before_n = int(patch_validation["before_result_count"])
+                    removed_n = int(patch_validation["removed_result_count"])
+                    scores["dual"] = removed_n / max(before_n, 1)
+                    scores["dual_holds"] = bool(patch_validation["passed"])
+                    scores["score"] = round(
+                        W1 * float(scores["precision"])
+                        + W2 * float(scores["recall"])
+                        + W3 * float(scores["dual"]), 4
+                    )
+                    iter_log["patch_diff"] = patch_validation
                 iter_log.update(scores)
                 feedback = scores
             else:
                 iter_log["note"] = f"db_run_failed: {err_b or err_a}"
                 iter_log.update({"score": 0.3, "precision": 0.0, "recall": 0.0, "dual": 0.0, "dual_holds": False})
                 feedback = iter_log
+        elif require_patch_diff:
+            iter_log.update({
+                "score": 0.0, "precision": 0.0, "recall": 0.0, "dual": 0.0,
+                "dual_holds": False, "note": "patch_diff_pair_missing_or_mismatched",
+            })
+            feedback = iter_log
         else:
-            # heuristic score: identifier overlap with ψ
+            # Legacy heuristic retained only for non-experimental PGQS runs.
             key_ids = set((psi.get("A_plus") or []) + (psi.get("A_minus") or []))
             ql_ids = set(re.findall(r"\b\w+\b", ql_text))
             coverage = len(key_ids & ql_ids) / max(len(key_ids), 1)
@@ -733,19 +811,29 @@ def pgqs() -> dict:
             )
             feedback = iter_log
 
-        validation_basis = "dual_db" if dual_available else "heuristic_no_dual_db"
+        validation_basis = (
+            "patch_differential" if differential_available
+            else ("patch_diff_unavailable" if require_patch_diff
+                  else ("dual_db" if dual_available else "heuristic_no_dual_db"))
+        )
         score_passes = float(iter_log.get("score", 0.0)) >= SCORE_THRESHOLD
-        rule_validated = bool(
-            score_passes
-            and (
-                not dual_available
-                or (
-                    iter_log.get("db_before_ok")
-                    and iter_log.get("db_after_ok")
-                    and iter_log.get("dual_holds")
+        if require_patch_diff:
+            # Differential evidence validates the rule; composite score remains for ranking only.
+            rule_validated = bool(
+                differential_available
+                and iter_log.get("db_before_ok") and iter_log.get("db_after_ok")
+                and patch_validation and patch_validation.get("passed")
+            )
+        else:
+            rule_validated = bool(
+                score_passes and (
+                    (differential_available
+                     and iter_log.get("db_before_ok")
+                     and iter_log.get("db_after_ok")
+                     and iter_log.get("dual_holds"))
+                    or (not dual_available)
                 )
             )
-        )
         iter_log["rule_validation_basis"] = validation_basis
         iter_log["rule_validated"] = rule_validated
         if candidate_rule is not None:
@@ -769,7 +857,17 @@ def pgqs() -> dict:
             )
             candidate_rule["validation"]["basis"] = validation_basis
             candidate_rule["validation"]["score_threshold"] = SCORE_THRESHOLD
+            candidate_rule["validation"]["score_threshold_required"] = not require_patch_diff
+            candidate_rule["validation"]["patch_diff"] = iter_log.get("patch_diff")
             if rule_validated:
+                current_db = os.environ.get(
+                    "SQLEEK_CURRENT_CODEQL_DB",
+                    str(ROOT / "sqleek_pipeline/stage1_static/output/codeql_db/postgres"),
+                )
+                current_ok, current_rows, current_err = run_ql_query(QL_OUT, current_db)
+                candidate_rule["validation"]["risk_region_query_ok"] = current_ok
+                candidate_rule["validation"]["risk_region_query_error"] = current_err or None
+                candidate_rule["validation"]["risk_region_rows"] = current_rows if current_ok else []
                 if fix_id and not replaced_current_fix:
                     # Replace this fix's historical records only after the rerun
                     # has produced a newly validated rule. Failed/legacy reruns
@@ -797,7 +895,11 @@ def pgqs() -> dict:
             best_score = float(iter_log["score"])
             best_ql = ql_text
 
-        if float(iter_log.get("score", 0.0)) >= SCORE_THRESHOLD and bool(iter_log.get("dual_holds")):
+        if require_patch_diff:
+            converged = bool(patch_validation and patch_validation.get("passed"))
+        else:
+            converged = float(iter_log.get("score", 0.0)) >= SCORE_THRESHOLD and bool(iter_log.get("dual_holds"))
+        if converged:
             synthesis_log["convergence"] = True
             break
 
@@ -815,12 +917,13 @@ def pgqs() -> dict:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dbms", default=os.environ.get("SQLEEK_DBMS", "postgres").lower())
+    parser.add_argument("--run-dir", type=Path, default=None)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    configure_dbms(args.dbms)
+    configure_dbms(args.dbms, args.run_dir)
     log = pgqs()
     print(f"[pgqs] wrote {SYNTH_LOG} (mode={log.get('mode')}, final_score={log.get('final_score')})")
 

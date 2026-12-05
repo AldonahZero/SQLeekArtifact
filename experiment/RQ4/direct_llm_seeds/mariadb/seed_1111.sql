@@ -1,0 +1,1 @@
+CREATE TABLE t1 (c TEXT); INSERT INTO t1 VALUES ('multi\nline'); SELECT c FROM t1;

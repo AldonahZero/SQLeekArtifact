@@ -1,0 +1,1 @@
+SELECT textout(('space: ' || ' ')::text);

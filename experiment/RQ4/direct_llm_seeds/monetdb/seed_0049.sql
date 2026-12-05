@@ -1,0 +1,1 @@
+CREATE TABLE t24 (s VARCHAR(10)); INSERT INTO t24 VALUES ('abc'), ('def'); CREATE VIEW v24 AS SELECT s FROM t24 WHERE s = 'abc' OR s = 'def'; SELECT * FROM v24;

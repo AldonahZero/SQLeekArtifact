@@ -1,0 +1,1 @@
+CREATE TABLE t4 (a INT, b INT); INSERT INTO t4 VALUES (1, 2), (3, 4); CREATE VIEW v4 AS SELECT a * b AS product FROM t4; SELECT product FROM v4 WHERE product > 5;

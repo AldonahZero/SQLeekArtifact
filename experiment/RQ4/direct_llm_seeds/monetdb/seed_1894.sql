@@ -1,0 +1,1 @@
+CREATE TABLE t19 (a INT, b VARCHAR(10)); INSERT INTO t19 VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'); CREATE VIEW v19 AS SELECT a, b FROM t19 WHERE LENGTH(b) > 5; SELECT * FROM v19 ORDER BY a;

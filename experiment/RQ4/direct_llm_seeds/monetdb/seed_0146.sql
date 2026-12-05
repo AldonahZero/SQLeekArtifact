@@ -1,0 +1,1 @@
+CREATE TABLE t21 (s VARCHAR(10)); INSERT INTO t21 VALUES ('a'), ('b'); SELECT s || 'x' FROM t21;

@@ -1,0 +1,1 @@
+CREATE TABLE t22 (x INT); INSERT INTO t22 VALUES (1), (2), (3); CREATE VIEW v22 AS SELECT x, x * 2 AS double_x FROM t22; SELECT * FROM v22 WHERE double_x > 2;

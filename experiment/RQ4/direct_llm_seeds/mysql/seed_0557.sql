@@ -1,0 +1,1 @@
+CREATE TABLE t7 (id INT, val INT); INSERT INTO t7 VALUES (1,5),(2,6); CREATE VIEW v7 AS SELECT id, (SELECT COUNT(*) FROM t7 AS t7_sub WHERE t7_sub.id = t7.id AND t7_sub.val > 0) AS cnt FROM t7; SELECT * FROM v7;
