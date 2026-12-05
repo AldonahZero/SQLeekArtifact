@@ -13,6 +13,19 @@ client=/root/bin_original/usr/local/bin/mclient
 client_lib=/root/bin_original/usr/local/lib
 profile_file=${LLVM_PROFILE_FILE:-}
 
+# Recover the SQL schema without restarting mserver when the connection is healthy.
+# This preserves the active LLVM profile and avoids repeated server startups.
+if timeout 10 env LD_LIBRARY_PATH="$client_lib:$lib_dir:$module_dir1:$module_dir2" "$client" -p "$port" >/dev/null 2>&1 <<SQL
+SET SCHEMA sys;
+CREATE SCHEMA IF NOT EXISTS test;
+DROP SCHEMA IF EXISTS test CASCADE;
+CREATE SCHEMA test;
+SET SCHEMA test;
+SQL
+then
+  exit 0
+fi
+
 active_pids() {
   local pid state
   while read -r pid; do
