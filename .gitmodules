@@ -1,0 +1,15 @@
+[submodule "sources/mariadb"]
+	path = sources/mariadb
+	url = https://github.com/MariaDB/server.git
+[submodule "sources/monetdb"]
+	path = sources/monetdb
+	url = https://github.com/MonetDB/MonetDB.git
+[submodule "sources/mysql"]
+	path = sources/mysql
+	url = https://github.com/mysql/mysql-server.git
+[submodule "sources/postgres"]
+	path = sources/postgres
+	url = https://github.com/postgres/postgres.git
+[submodule "sources/sqlite"]
+	path = sources/sqlite
+	url = https://github.com/sqlite/sqlite.git
