@@ -166,25 +166,27 @@ stop_server() {
   local pid=""
   if [[ -f "/tmp/${RUN_ID}.pid" ]]; then
     pid="$(cat "/tmp/${RUN_ID}.pid" 2>/dev/null || true)"
-    [[ -n "$pid" ]] && kill -TERM "$pid" >/dev/null 2>&1 || true
   fi
-  pkill -TERM -x "$PROC_NAME" >/dev/null 2>&1 || true
-  pkill -TERM -f "$PROC_PATH" >/dev/null 2>&1 || true
-  pkill -TERM -f "$MSERVER" >/dev/null 2>&1 || true
-  pkill -TERM -x mserver5 >/dev/null 2>&1 || true
-  for _ in $(seq 1 40); do
-    if ! pgrep -x "$PROC_NAME" >/dev/null 2>&1 \
-       && ! pgrep -f "$PROC_PATH" >/dev/null 2>&1 \
-       && ! pgrep -f "$MSERVER" >/dev/null 2>&1 \
-       && ! pgrep -x mserver5 >/dev/null 2>&1; then
-      break
+  if [[ -n "$pid" ]]; then
+    kill -TERM "$pid" >/dev/null 2>&1 || true
+  else
+    pkill -TERM -x "$PROC_NAME" >/dev/null 2>&1 || true
+  fi
+  for _ in $(seq 1 600); do
+    local alive=0
+    if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
+      alive=1
     fi
+    if pgrep -x "$PROC_NAME" >/dev/null 2>&1; then
+      alive=1
+    fi
+    [[ "$alive" -eq 0 ]] && break
     sleep 0.5
   done
+  if [[ -n "$pid" ]] && kill -0 "$pid" >/dev/null 2>&1; then
+    kill -KILL "$pid" >/dev/null 2>&1 || true
+  fi
   pkill -KILL -x "$PROC_NAME" >/dev/null 2>&1 || true
-  pkill -KILL -f "$PROC_PATH" >/dev/null 2>&1 || true
-  pkill -KILL -f "$MSERVER" >/dev/null 2>&1 || true
-  pkill -KILL -x mserver5 >/dev/null 2>&1 || true
   rm -f "/tmp/${RUN_ID}.pid"
   for _ in $(seq 1 10); do
     if ! LD_LIBRARY_PATH="$CLIENT_LD_LIBRARY_PATH" "$MCLIENT" -p "$PORT" < /dev/null >/dev/null 2>&1; then
@@ -224,7 +226,7 @@ start_server_once() {
   env \
     LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE" \
     LD_LIBRARY_PATH="$LIB_DIR:$MODULE_DIR1:$MODULE_DIR2" \
-    "$PROC_PATH" --accept-the-risks-running-as-root --in-memory --set mapi_port="$PORT" \
+    "$PROC_PATH" --in-memory --set mapi_port="$PORT" \
     >> "$OUT_DIR/${RUN_ID}.mserver.log" 2>&1 &
   echo $! > "/tmp/${RUN_ID}.pid"
   wait_monetdb
@@ -257,6 +259,11 @@ merge_checkpoint() {
   fi
   "$LLVM_PROFDATA_BIN" merge -sparse -f "$profile_list" -o "${prefix}.profdata"
   "$LLVM_COV_BIN" report "$MSERVER" -instr-profile="${prefix}.profdata" > "${prefix}.report.txt"
+  local cov_objects=("$MSERVER")
+  while IFS= read -r object; do
+    cov_objects+=("-object=$object")
+  done < <(find "$LIB_DIR" -type f -name "*.so*" | sort)
+  "$LLVM_COV_BIN" export --skip-functions --skip-expansions -format=text "${cov_objects[@]}" -instr-profile="${prefix}.profdata" > "${prefix}.cov.json"
   printf '%s\t%s\t%s\t%s\t%s\n' "$min" "$seeds_seen" "$profile_count" "${prefix}.profdata" "${prefix}.report.txt" >> "$OUT_DIR/${RUN_ID}.checkpoint_meta.tsv"
 }
 

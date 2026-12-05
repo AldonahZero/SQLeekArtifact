@@ -1,0 +1,5 @@
+batch_id,dbms,status,run_id,repeat_id,checkpoint_min,seed_count,checkpoint_count,risk_targets_hit,risk_targets_total,risk_branches_hit,risk_branches_total,target_region_branch_coverage,global_branches_hit,global_branches_total,global_branch_coverage,source_dir_from_rq2
+directllm_20261204,mysql,completed,mysql_directllm_20261204_r1,1,1440,6826,9,460,1445,1050,4602,0.22816166883963493,57626,326944,0.17625648429088775,replay/output/mysql_directllm_20261204_source/full_replay
+directllm_20261204,postgres,completed,postgres_directllm_20261204_r1,1,1440,5110,9,28,46,977,3235,0.0021638330757341576,37653,249514,0.15090536001987864,replay/output/postgres_directllm_20261204_source/full_replay
+directllm_20261204,mariadb,completed,mariadb_directllm_20261204_r1,1,1440,8577,9,1528,3041,1857,4248,0.4371468926553672,63986,295012,0.21689287215435304,replay/output/mariadb_directllm_20261204_source/full_replay
+directllm_20261204,monetdb,pending_archive,,,,,,,10233,,120042,,,301870,,

@@ -219,6 +219,25 @@ maybe_recover_server() {
   record_server_restart "$checkpoint_min" "$seed_time" "$seed_name" "$seed" "$exit_code" "restart_ok"
 }
 
+compact_mariadb_profiles() {
+  [[ "$DBMS" == "mysql" ]] || return 0
+  local cumulative="$PROFILE_DIR/rq2_cumulative.profdata"
+  local next="$PROFILE_DIR/rq2_cumulative.next.profdata"
+  shopt -s nullglob
+  local raw_profiles=("$PROFILE_DIR"/*.profraw)
+  if [[ ${#raw_profiles[@]} -eq 0 ]]; then
+    shopt -u nullglob
+    return 0
+  fi
+  local inputs=()
+  [[ -s "$cumulative" ]] && inputs+=("$cumulative")
+  inputs+=("${raw_profiles[@]}")
+  "$LLVM_PROFDATA_BIN" merge -sparse "${inputs[@]}" -o "$next"
+  mv "$next" "$cumulative"
+  rm -f "${raw_profiles[@]}"
+  shopt -u nullglob
+}
+
 run_dbms_seed() {
   local checkpoint_min="$1"
   local seed_time="$2"
@@ -229,6 +248,9 @@ run_dbms_seed() {
   local rc=$?
   set -e
   maybe_recover_server "$checkpoint_min" "$seed_time" "$seed_name" "$seed" "$rc"
+  if [[ "$DBMS" == "mysql" && $((DBMS_SEED_INDEX % 100)) -eq 0 ]]; then
+    compact_mariadb_profiles
+  fi
 }
 
 snapshot_coverage() {
@@ -251,6 +273,10 @@ snapshot_coverage() {
   else
     "$LLVM_COV_BIN" export "${LLVM_COV_EXPORT_ARGS[@]}" -format=text "$BINARY" -instr-profile="${prefix}.profdata" > "${prefix}.cov.json"
     "$LLVM_COV_BIN" report "$BINARY" -instr-profile="${prefix}.profdata" > "${prefix}.report.txt"
+  fi
+  if [[ "$DBMS" == "mysql" ]]; then
+    cp "${prefix}.profdata" "$PROFILE_DIR/rq2_cumulative.profdata"
+    find "$PROFILE_DIR" -maxdepth 1 -type f -name '*.profraw' -delete
   fi
   printf 'seed_count\t%s\nprofile_count\t%s\n' "$seed_count" "${#profiles[@]}" > "${prefix}.meta.tsv"
 }
