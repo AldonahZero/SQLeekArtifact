@@ -8,6 +8,42 @@ import seed_scheduler as ss
 
 
 class PaperScoringTests(unittest.TestCase):
+    def test_zero_score_diagnostics_preserve_energy(self):
+        template = {
+            "template_id": "ordinary_table",
+            "template": "CREATE TABLE {table_name} (balance INT);",
+            "state_ops": [{"op_type": "Establish", "sql_stmt_index": 1, "sql_placeholder": "table_name"}],
+        }
+        events = [{
+            "statement_index": 1, "success": True, "sql": "SELECT 1;",
+            "function_trace": ["read_constant"],
+        }]
+        cases = [
+            (None, [template], events, "template_matcher_unavailable", "not_computed"),
+            (ss.match_sql_template, [], events, "template_unavailable", "not_computed"),
+            (ss.match_sql_template, [template], [], "matched", "runtime_events_missing"),
+            (ss.match_sql_template, [template], events, "matched", "computed_zero"),
+        ]
+        self.assertIsNotNone(ss.match_sql_template)
+        for matcher, templates, state_events, template_status, score_status in cases:
+            with (
+                self.subTest(template_status=template_status, score_status=score_status),
+                patch.object(ss, "match_sql_template", matcher),
+                patch.object(ss, "target_lexical_affinity", return_value=0.0),
+            ):
+                score = ss.score_seed("SELECT 1;", "postgres", {}, {}, templates=templates,
+                                      state_events=state_events, risk_region_id="ordinary_table")
+                self.assertEqual(score.template_status, template_status)
+                self.assertEqual(score.score_status, score_status)
+                self.assertEqual(score.events_available, bool(state_events))
+                self.assertEqual(score.final, 0.0)
+                self.assertEqual(ss.score_to_energy(score.final), ss.LOW_SCORE_ENERGY_RUNTIME)
+                self.assertIn(f"score_status={score_status}", score.log_fields())
+                if score_status == "runtime_events_missing":
+                    self.assertEqual(score.state_reason, "execution_events_unavailable")
+                elif score_status == "computed_zero":
+                    self.assertEqual(score.state_reason, "statement_sql_binding_unmatched")
+
     def test_component_bounds_and_ras_bound(self):
         chains = {"postgres": [{"entry": "entry_fn", "target": "target_fn",
                                 "depth": 4, "functions": ["entry_fn", "target_fn"]}]}

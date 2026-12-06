@@ -85,9 +85,14 @@ def validate_state_ops(
     require_state_dependency: bool = False,
 ) -> dict[str, Any]:
     statements = split_sql_statements(sql)
-    result: dict[str, Any] = {"checks": [], "accepted_ops": [], "rejected": [], "pair_checks": []}
+    result: dict[str, Any] = {
+        "checks": [], "accepted_ops": [], "rejected": [], "pair_checks": [],
+        "object_key_checks": [], "dependency_checks": [], "order_checks": [],
+        "validation_passed": False, "sql_statement_count": len(statements),
+    }
     if not isinstance(state_ops, list):
         result["parse_error"] = "state_ops_missing_or_not_array"
+        result["failure_reasons"] = [result["parse_error"]]
         return result
     accepted = []
     all_pair_ops = []
@@ -105,41 +110,52 @@ def validate_state_ops(
         # Check the last identifier component in the operation's own source context.
         ident = re.split(r"->|\.|\s+", str(op.get("object_key") or "").strip())[-1].strip().lower()
         identifier_present = bool(normalized and ident and re.search(rf"\b{re.escape(ident)}\b", ctx, re.I))
-        if not identifier_present:
-            reasons.append("object_key_identifier_absent_from_operation_source")
+        object_reason = None if identifier_present else "object_key_identifier_absent_from_operation_source"
+        result["object_key_checks"].append({
+            "check": "ObjectKeyInSource", "op_id": op.get("id"),
+            "object_key_normalized": normalized, "accepted": identifier_present, "reason": object_reason,
+        })
+        if object_reason:
+            reasons.append(object_reason)
         kind = str(op.get("op_type") or "")
         if kind not in LIFECYCLE: reasons.append("unknown_op_type")
         try: stmt_index = int(op.get("sql_stmt_index", 0))
         except (TypeError, ValueError): stmt_index = 0
-        if stmt_index < 1 or stmt_index > len(statements):
-            reasons.append("sql_stmt_index_out_of_range")
+        index_valid = 1 <= stmt_index <= len(statements)
+        index_reason = None if index_valid else "sql_stmt_index_out_of_range"
+        result["order_checks"].append({
+            "check": "TemplateStatementIndex", "op_id": op.get("id"),
+            "sql_stmt_index": stmt_index, "accepted": index_valid, "reason": index_reason,
+        })
+        if index_reason:
+            reasons.append(index_reason)
         sql_placeholder = str(op.get("sql_placeholder") or "").strip()
         if require_sql_placeholder:
             if not sql_placeholder:
                 reasons.append("sql_placeholder_missing")
-            elif stmt_index < 1 or stmt_index > len(statements):
-                pass
-            elif not re.search(rf"\{{{re.escape(sql_placeholder)}\}}", statements[stmt_index - 1]):
+            elif index_valid and not re.search(rf"\{{{re.escape(sql_placeholder)}\}}", statements[stmt_index - 1]):
                 reasons.append("sql_placeholder_not_in_indexed_statement")
         checked = {"index": index, "id": op.get("id"), "op_type": kind, "func": op.get("func"),
                    "line": line, "sql_stmt_index": stmt_index, "object_key_normalized": normalized,
                    "grounding": not any(r.startswith("grounding") for r in reasons),
                    "same_object_lexical": not any(r.startswith("object_key") for r in reasons),
-                   "precedes": True, "accepted": not reasons, "reasons": reasons}
+                   "precedes": index_valid, "accepted": not reasons, "reasons": reasons}
         result["checks"].append(checked)
-        all_pair_ops.append({"op": op, "normalized": normalized, "identifier_present": identifier_present})
+        all_pair_ops.append({
+            "op": op, "normalized": normalized, "identifier_present": identifier_present,
+            "statement_index": stmt_index, "check": checked,
+        })
         if reasons: result["rejected"].append(checked)
         else:
             accepted.append({**op, "sql_placeholder": sql_placeholder,
                              "_normalized_object_key": normalized, "_source_context": ctx,
                              "_stmt_index": stmt_index})
-    # StateDependent requires a grounded, explicit edge from a state-changing
-    # operation to a later reuse of the same object; source order alone is insufficient.
+    # Check reference and evidence, object identity, and edge order separately.
     op_by_id = {
         str(item["op"].get("id")): item
         for item in all_pair_ops if item["op"].get("id") is not None
     }
-    dependency_checks = []
+    valid_dependencies = []
     for item in all_pair_ops:
         op = item["op"]
         if str(op.get("op_type") or "") != "Reuse" or not require_state_dependency:
@@ -147,28 +163,14 @@ def validate_state_ops(
         reasons = []
         raw_dependencies = op.get("depends_on")
         dependencies = raw_dependencies if isinstance(raw_dependencies, list) else []
+        mutation_refs = [
+            op_by_id[str(ref)] for ref in dependencies
+            if str(ref) in op_by_id and op_by_id[str(ref)]["op"].get("op_type") in ("Mutate", "Invalidate")
+        ]
         if not dependencies:
             reasons.append("state_dependency_edge_missing")
-        valid_dependency = False
-        for dependency_id in dependencies:
-            dependency = op_by_id.get(str(dependency_id))
-            if dependency is None:
-                continue
-            parent = dependency["op"]
-            parent_type = str(parent.get("op_type") or "")
-            try:
-                parent_stmt = int(parent.get("sql_stmt_index", 0))
-                reuse_stmt = int(op.get("sql_stmt_index", 0))
-            except (TypeError, ValueError):
-                parent_stmt = reuse_stmt = 0
-            if (parent_type not in {"Mutate", "Invalidate"}
-                    or not item["normalized"]
-                    or dependency["normalized"] != item["normalized"]
-                    or parent_stmt < 1 or parent_stmt >= reuse_stmt):
-                continue
-            valid_dependency = True
-        if dependencies and not valid_dependency:
-            reasons.append("state_dependency_must_reference_prior_same_object_mutation")
+        elif not mutation_refs:
+            reasons.append("state_dependency_mutation_reference_missing")
         evidence_rows = op.get("dependency_evidence")
         if not isinstance(evidence_rows, list) or not evidence_rows:
             reasons.append("state_dependency_source_evidence_missing")
@@ -196,14 +198,39 @@ def validate_state_ops(
             "accepted": not reasons,
             "reason": reasons or None,
         }
-        dependency_checks.append(check)
-        if reasons:
-            result["rejected"].append(check)
-            for row in result["checks"]:
-                if row.get("id") == op.get("id"):
-                    row["accepted"] = False
-                    row.setdefault("reasons", []).extend(reasons)
-    result["dependency_checks"] = dependency_checks
+        result["dependency_checks"].append(check)
+        failed = [check] if reasons else []
+        same_object_refs = [
+            ref for ref in mutation_refs if item["normalized"] and ref["normalized"] == item["normalized"]
+        ]
+        if mutation_refs:
+            same = bool(same_object_refs)
+            identity = {
+                "check": "DependencyObjectKey", "op_id": op.get("id"), "accepted": same,
+                "reason": None if same else "state_dependency_object_key_mismatch",
+            }
+            result["object_key_checks"].append(identity)
+            if not same:
+                failed.append(identity)
+        if same_object_refs:
+            reuse_index = item["statement_index"]
+            precedes = any(0 < ref["statement_index"] < reuse_index for ref in same_object_refs)
+            order = {
+                "check": "DependencyPrecedes", "op_id": op.get("id"), "accepted": precedes,
+                "reason": None if precedes else "state_dependency_mutation_must_precede_reuse",
+            }
+            result["order_checks"].append(order)
+            if not precedes:
+                item["check"]["precedes"] = False
+                failed.append(order)
+        if not failed:
+            valid_dependencies.append(check)
+        else:
+            result["rejected"].extend(failed)
+            operation = item["check"]
+            operation["accepted"] = False
+            operation["reasons"].extend(reasons)
+            operation["reasons"].extend(row["reason"] for row in failed if row is not check)
 
     # SameObject is a pairwise lexical check; aliases are intentionally not modeled.
     for a, b in itertools.combinations(all_pair_ops, 2):
@@ -220,26 +247,24 @@ def validate_state_ops(
         est = [x["_stmt_index"] for x in group if x.get("op_type") == "Establish"]
         mut = [x["_stmt_index"] for x in group if x.get("op_type") in {"Mutate", "Invalidate"}]
         reuse = [x["_stmt_index"] for x in group if x.get("op_type") == "Reuse"]
+        mutation_ids = {str(op.get("id")) for op in group if op.get("op_type") in {"Mutate", "Invalidate"}}
+        reuse_ids = {str(op.get("id")) for op in group if op.get("op_type") == "Reuse"}
         group_has_dependency = not require_state_dependency or any(
-            check.get("accepted") and any(
-                str(dep) in {
-                    str(x["op"].get("id")) for x in group
-                    if x["op"].get("op_type") in {"Mutate", "Invalidate"}
-                }
-                for dep in check.get("depends_on", [])
-            )
-            for check in dependency_checks
-            if any(str(x["op"].get("id")) == str(check.get("op_id")) for x in group)
+            str(check["op_id"]) in reuse_ids
+            and any(str(ref) in mutation_ids for ref in check["depends_on"])
+            for check in valid_dependencies
         )
         if est and mut and reuse and group_has_dependency:
             complete_paths.append(key)
         valid = not ((est and mut and max(est) >= min(mut)) or
                      (mut and reuse and max(mut) >= min(reuse)) or
                      (est and reuse and max(est) >= min(reuse)))
-        result["checks"].append({"check": "Precedes", "object_key_normalized": key,
+        order_check = {"check": "Precedes", "object_key_normalized": key,
             "establish_stmt_indices": est, "mutate_invalidate_stmt_indices": mut,
             "reuse_stmt_indices": reuse, "accepted": valid,
-            "reason": None if valid else "lifecycle_order_must_be_establish_then_mutate_invalidate_then_reuse"})
+            "reason": None if valid else "lifecycle_order_must_be_establish_then_mutate_invalidate_then_reuse"}
+        result["checks"].append(order_check)
+        result["order_checks"].append(order_check)
         if not valid:
             for op in group:
                 item = next((x for x in result["checks"] if x.get("id") == op.get("id")), None)
@@ -249,14 +274,35 @@ def validate_state_ops(
                     if item not in result["rejected"]: result["rejected"].append(item)
             accepted = [x for x in accepted if x["_normalized_object_key"] != key]
     result["same_object_paths"] = complete_paths
-    if not complete_paths:
-        missing_path = {"check": "SameObject", "accepted": False,
-                        "reason": "no_same_object_establish_mutate_reuse_path"}
-        result["checks"].append(missing_path)
-        result["rejected"].append(missing_path)
+    lifecycle_by_key: dict[str, set[str]] = {}
+    for item in all_pair_ops:
+        if item["identifier_present"]:
+            lifecycle_by_key.setdefault(item["normalized"], set()).add(str(item["op"].get("op_type")))
+    same_object_path = any(
+        {"Establish", "Reuse"} <= kinds and bool(kinds & {"Mutate", "Invalidate"})
+        for kinds in lifecycle_by_key.values()
+    )
+    path_check = {
+        "check": "SameObject", "accepted": same_object_path,
+        "reason": None if same_object_path else "no_same_object_establish_mutate_reuse_path",
+    }
+    result["object_key_checks"].append(path_check)
+    if not same_object_path:
+        result["checks"].append(path_check)
+        result["rejected"].append(path_check)
+    elif not complete_paths and not result["rejected"]:
+        no_dependency = {"check": "StateDependent", "accepted": False,
+                         "reason": "no_verified_lifecycle_dependency"}
+        result["dependency_checks"].append(no_dependency)
+        result["rejected"].append(no_dependency)
     result["accepted_ops"] = [{k: v for k, v in x.items() if not k.startswith("_")} for x in accepted]
     result["validation_passed"] = bool(complete_paths) and not result["rejected"]
-    result["sql_statement_count"] = len(statements)
+    result["failure_reasons"] = sorted({
+        reason for check in result["rejected"]
+        for reason in (check["reason"] if isinstance(check.get("reason"), list)
+                       else check.get("reasons", [check.get("reason")]))
+        if reason
+    })
     return result
 
 

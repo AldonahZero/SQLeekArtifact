@@ -9,6 +9,7 @@ import signal
 import sys
 import time
 
+from collections import Counter
 from pathlib import Path
 try:
     from sql_template_matcher import match_sql_template
@@ -1004,6 +1005,15 @@ class SeedScore(NamedTuple):
     state_bindings: object = None
     risk_region_id: str = ""
     trace_available: bool = False
+    events_available: bool = False
+
+    @property
+    def score_status(self) -> str:
+        if self.template_status != "matched":
+            return "not_computed"
+        if not self.events_available:
+            return "runtime_events_missing"
+        return "computed_zero" if self.final == 0.0 else "computed"
 
     def log_fields(self) -> str:
         match_detail = ""
@@ -1021,6 +1031,7 @@ class SeedScore(NamedTuple):
             f"template={self.template_status}:{self.template_id}{match_detail} "
             f"T={self.state_fraction:.4f} T_prefix={self.state_prefix}/{self.state_required} "
             f"T_reason={self.state_reason} R_trace={'present' if self.trace_available else 'missing'} "
+            f"events={'present' if self.events_available else 'missing'} score_status={self.score_status} "
             f"region={self.risk_region_id or 'unassigned'} final={self.final:.4f}"
         )
 
@@ -1044,7 +1055,13 @@ def score_seed(
     dialect = {"postgres": "postgres", "mysql": "mysql",
                "mariadb": "mariadb", "monetdb": "monetdb"}.get(dbms.lower())
     candidates = []
+    template_status = "template_unavailable"
+    if match_sql_template is None:
+        template_status = "template_matcher_unavailable"
+    elif templates and not dialect:
+        template_status = "template_dialect_unsupported"
     if templates and match_sql_template is not None and dialect:
+        template_outcomes = set()
         for template_record in templates:
             if template_record.get("dbms", dbms) != dbms:
                 continue
@@ -1056,8 +1073,10 @@ def score_seed(
             try:
                 template_match = match_sql_template(sql_text, template_record, dialect=dialect)
             except (ValueError, TypeError, ImportError):
+                template_outcomes.add("template_match_failed")
                 continue
             if not risk_region_id and template_match.c <= 0.0:
+                template_outcomes.add("no_template_match")
                 continue
             region_chains = _chains_for_template(template_record, dbms_chains)
             chain_reachability, matched_chains = execution_trace_reachability(
@@ -1086,6 +1105,10 @@ def score_seed(
             # C,T in [0,1] and lambda is validated in [0,1], so lambda*T <= 1.
             candidate["final"] = candidate["R"] + candidate["C"] + LAMBDA_WEIGHT_RUNTIME * candidate["T"]
             candidates.append(candidate)
+        if "no_template_match" in template_outcomes:
+            template_status = "no_template_match"
+        elif "template_match_failed" in template_outcomes:
+            template_status = "template_match_failed"
 
     if candidates:
         selected = max(
@@ -1104,9 +1127,7 @@ def score_seed(
         state_fraction = selected["T"]
         final = selected["final"]
     else:
-        # Without an associated template and runtime trace, region-specific scores
-        # are unknown and must not be replaced with SQL-token or label heuristics.
-        template_status = "template_unavailable"
+        # Without an eligible template, region-specific scores stay at zero.
         template_id = ""
         template_match = None
         reachability = 0.0
@@ -1115,7 +1136,8 @@ def score_seed(
         clause_coverage = 0.0
         state_result = {
             "score": 0.0, "prefix": 0, "required": 0,
-            "reason": "risk_region_template_unavailable",
+            "reason": "risk_region_template_unavailable" if template_status == "template_unavailable"
+            else template_status,
             "bindings": {},
         }
         matched = []
@@ -1129,7 +1151,7 @@ def score_seed(
         state_hits, state_required, chain_reachability, tuple(matched),
         label_coverage, template_status, template_id, template_match,
         state_hits, state_required, str(state_result.get("reason", "")),
-        state_result.get("bindings", {}), template_id, bool(function_trace),
+        state_result.get("bindings", {}), template_id, bool(function_trace), bool(state_events),
     )
 
 def score_to_energy(score: float) -> int:

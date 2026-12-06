@@ -103,6 +103,7 @@ def main() -> None:
     generation_log["total_seeds"] = seed_count
     generation_log["validation"] = {
         "enabled": True,
+        "scope": "candidate_sql_execution",
         "max_repair_rounds": MAX_REPAIR_ROUNDS,
         "attempted": len(validation_records),
         "validated": sum(1 for record in validation_records if record["validation"].get("validated")),
@@ -160,8 +161,6 @@ def _infer_templates(
 
             result = infer_sql_template(client, dbms, entry_fn, chain_list, source_contexts, phi_hints,
                                         request_state_ops=request_state_ops)
-            if request_state_ops and not isinstance(result.get("state_ops"), list):
-                log(f"state_ops parse/missing for dbms={dbms} entry_fn={entry_fn}; dependency checks skipped")
             weight = compute_seed_weight(result, chain_list)
 
             result["seed_weight"] = weight
@@ -189,6 +188,11 @@ def _infer_templates(
                     require_state_dependency=True,
                 )
                 result["state_ops_validation"] = state_validation
+                log(
+                    f"template state dependency check template_id={result['template_id']} "
+                    f"passed={state_validation['validation_passed']} "
+                    f"reasons={state_validation['failure_reasons']}"
+                )
                 result["state_ops"] = (
                     state_validation.get("accepted_ops", [])
                     if state_validation.get("validation_passed")
@@ -270,6 +274,12 @@ def _write_ranked_seeds(
     for rank, tmpl in enumerate(all_templates[:top_templates]):
         template_str = str(tmpl.get("template") or "")
         dbms = str(tmpl.get("dbms") or "unknown")
+        state_validation = tmpl.get("state_ops_validation")
+        template_state_dependency = {
+            "passed": state_validation["validation_passed"] if state_validation is not None else None,
+            "failure_reasons": state_validation["failure_reasons"] if state_validation is not None
+            else ["state_dependency_check_not_requested"],
+        }
         try:
             variants = expand_template(template_str, k=variants_per_template)
         except ValueError as exc:
@@ -280,6 +290,9 @@ def _write_ranked_seeds(
                 "template_id": str(tmpl.get("template_id") or ""),
                 "risk_region_id": str(tmpl.get("template_id") or ""),
                 "validation": {"validated": False, "reason": f"template_expansion_failed: {exc}"},
+                "sql_execution_passed": None,
+                "sql_execution_failure_reason": None,
+                "template_state_dependency": template_state_dependency,
             })
             continue
         bug_type = str(tmpl.get("bug_type") or "memory")
@@ -292,7 +305,7 @@ def _write_ranked_seeds(
         indexed_templates = [
             {key: tmpl.get(key) for key in (
                 "template_id", "template", "requirements", "state_ops", "dbms",
-                "bug_type", "entry_fn", "risk_functions"
+                "bug_type", "entry_fn", "risk_functions", "state_ops_validation"
             )}
             for tmpl in all_templates
             if tmpl.get("dbms") == dbms and tmpl.get("bug_type") == bug_type
@@ -323,6 +336,19 @@ def _write_ranked_seeds(
                     "risk_scenario": tmpl.get("risk_scenario", ""),
                 },
             )
+            sql_execution_passed = bool(validation.get("validated"))
+            sql_execution_failure_reason = None
+            if not sql_execution_passed:
+                sql_execution_failure_reason = (
+                    validation.get("reason")
+                    or (validation.get("diagnostics") or {}).get("error_kind")
+                    or "sql_execution_failed"
+                )
+            log(
+                f"candidate {candidate_id} sql_execution_passed={sql_execution_passed} "
+                f"sql_execution_failure_reason={sql_execution_failure_reason} "
+                f"template_state_dependency={template_state_dependency}"
+            )
             record = {
                     "candidate_id": candidate_id,
                     "template_id": str(tmpl.get("template_id") or ""),
@@ -333,6 +359,9 @@ def _write_ranked_seeds(
                     "variant": vi,
                     "seed_file": str(seed_file),
                     "validation": validation,
+                    "sql_execution_passed": sql_execution_passed,
+                    "sql_execution_failure_reason": sql_execution_failure_reason,
+                    "template_state_dependency": template_state_dependency,
                 }
             if stage2_check:
                 record.update({"state_ops": tmpl.get("state_ops"),
@@ -341,7 +370,7 @@ def _write_ranked_seeds(
                                "entry_fn": tmpl.get("entry_fn", "")})
             validation_records.append(record)
             # Rejected candidates never reach the seed directory writer.
-            if validation.get("validated"):
+            if sql_execution_passed:
                 write_seed(seed_file, str(validation.get("sql") or variant))
                 digest = hashlib.sha256(seed_file.read_bytes()).hexdigest()
                 region_indexes[region_index_path][digest] = {
@@ -351,6 +380,8 @@ def _write_ranked_seeds(
                     "entry_fn": str(tmpl.get("entry_fn") or ""),
                     "dbms": dbms,
                     "bug_type": bug_type,
+                    "sql_execution_passed": sql_execution_passed,
+                    "template_state_dependency": template_state_dependency,
                 }
                 region_index_path.write_text(
                     json.dumps(region_indexes[region_index_path], indent=2), encoding="utf-8"
@@ -394,6 +425,7 @@ def _run_stage2_checks(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
             )
             checks.append({"candidate_id": row.get("candidate_id"), "seed_file": row.get("seed_file"),
                            "sql_validated_by_original_executor": bool(row.get("validation", {}).get("validated")),
+                           "template_state_dependency": row.get("template_state_dependency"),
                            **check})
             if check.get("validation_passed") and row.get("validation", {}).get("validated") and sql.strip():
                 eligible.append((row, check, sql))
