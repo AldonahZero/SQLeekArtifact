@@ -9,23 +9,23 @@ To preserve double-blind review, we will publish the full report links after acc
 | MySQL | CVE-2026-10xx32 | Fixed | sql_union | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-10xx32](https://www.cve.org/CVERecord?id=CVE-2026-10xx32) |
 | MySQL | CVE-2026-10xx20 | Fixed | decimal | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-10xx20](https://www.cve.org/CVERecord?id=CVE-2026-10xx20) |
 | MySQL | CVE-2026-10xx30 | Fixed | Query Optimizer | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-10xx30](https://www.cve.org/CVERecord?id=CVE-2026-10xx30) |
-| MySQL | S32775xx | Confirmed | sql_union | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S32775xx | Confirmed | sql_union | NPD | `S32775xx` (Orange Security internal email ID) |
 | MySQL | CVE-2026-6xx93 | Confirmed | sql_string | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-6xx93](https://www.cve.org/CVERecord?id=CVE-2026-6xx93) |
 | MySQL | CVE-2026-10xx56 | Fixed | item_geofunc | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-10xx56](https://www.cve.org/CVERecord?id=CVE-2026-10xx56) |
 | MySQL | CVE-2026-6xx11 | Fixed | item_timefunc | SEGV | [https://www.cve.org/CVERecord?id=CVE-2026-6xx11](https://www.cve.org/CVERecord?id=CVE-2026-6xx11) |
-| MySQL | S30198xx | Fixed | decimal | SEGV | [https://bugs.mysql.com/bug.php?id=S30198xx](https://bugs.mysql.com/bug.php?id=S30198xx) |
-| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Confirmed | item_timefunc | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | JSON Duality View | SEGV | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | JSON Duality View | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | JSON Duality View | NPD | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | JSON Duality View | HBOF | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | sp | HBOF | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | MySQL Client | OOBR | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
-| MySQL | S32775xx | Fixed | MySQL Client | OOBR | [https://bugs.mysql.com/bug.php?id=S32775xx](https://bugs.mysql.com/bug.php?id=S32775xx) |
+| MySQL | S30198xx | Fixed | decimal | SEGV | `S30198xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Confirmed | Query Optimizer | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Confirmed | item_timefunc | SEGV | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | DDL/Field_time | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | JSON Duality View | SEGV | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | JSON Duality View | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | JSON Duality View | NPD | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | JSON Duality View | HBOF | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | sp | HBOF | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | MySQL Client | OOBR | `S32775xx` (Orange Security internal email ID) |
+| MySQL | S32775xx | Fixed | MySQL Client | OOBR | `S32775xx` (Orange Security internal email ID) |
 | MariaDB | MDEV-399xx | Confirmed | Optimizer - Window functions | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
 | MariaDB | MDEV-399xx | Reported | Server | SEGV | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
 | MariaDB | MDEV-399xx | Confirmed | Optimizer | NPD | [https://jira.mariadb.org/browse/MDEV-399xx](https://jira.mariadb.org/browse/MDEV-399xx) |
