@@ -35,10 +35,12 @@ class BudgetClient:
 
 
 def _context(case: Mapping[str, Any]) -> dict[str, Any]:
-    required = ("case_id", "dbms", "target", "source_context", "expected_behavior")
+    required = ("case_id", "dbms", "target", "source_context", "expected_behavior", "risk_regions")
     missing = [key for key in required if key not in case]
     if missing:
         raise ValueError(f"case missing fields {missing}")
+    if not isinstance(case["risk_regions"], (list, dict)) or not case["risk_regions"]:
+        raise ValueError("case risk_regions must be a non-empty list or object")
     return {key: case[key] for key in required}
 
 
@@ -50,17 +52,20 @@ def _hash_context(context: Mapping[str, Any]) -> str:
 def _direct_prompt(context: Mapping[str, Any]) -> tuple[str, str]:
     system = (
         "Generate distinct self-contained SQL seeds intended to be executable for "
-        "the stated DBMS and targeting the expected behavior. Use only the target, "
-        "source context, and behavior specification. Infer all required SQL steps "
-        "yourself. Return one JSON object with a sql_seeds array of SQL strings. "
-        "Do not produce or rely on a dependency graph, shared-placeholder plan, "
-        "operation ordering plan, or SQL template."
+        "the stated DBMS and targeting the expected behavior. Use the same target, "
+        "source context, and risk regions supplied for the SQLeek comparison. Use "
+        "the risk regions to focus the generated SQL workload, but infer all SQL "
+        "steps directly. This direct-generation baseline disables Algorithm 2: "
+        "do not produce or rely on a dependency graph, shared-placeholder plan, "
+        "operation ordering plan, or SQL template. Return one JSON object with a "
+        "sql_seeds array of SQL strings."
     )
     user = json.dumps(
         {
             "dbms": context["dbms"],
             "target": context["target"],
             "source_context": context["source_context"],
+            "risk_regions": context["risk_regions"],
             "expected_behavior": context["expected_behavior"],
         },
         ensure_ascii=False,
@@ -210,13 +215,28 @@ def run(
     batch_size: int,
 ) -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    cases = manifest.get("cases") if isinstance(manifest, dict) else manifest
+    if not isinstance(manifest, dict):
+        raise ValueError("manifest must be an object with cases and fuzzing_setup")
+    cases = manifest.get("cases")
+    fuzzing_setup = manifest.get("fuzzing_setup")
+    shared_model = manifest.get("shared_model")
+    if not isinstance(shared_model, str) or not shared_model.strip():
+        raise ValueError("manifest must specify shared_model used by SQLeek")
     if not isinstance(cases, list) or not cases:
         raise ValueError("manifest must contain a non-empty cases array")
+    if not isinstance(fuzzing_setup, dict) or not fuzzing_setup:
+        raise ValueError("manifest must contain the shared non-empty fuzzing_setup")
+    for case in cases:
+        _context(case)  # Validate aligned inputs before any model calls.
 
     usage_log = output_path.with_suffix(".usage.jsonl")
     os.environ["SQLEEK_LLM_USAGE_LOG"] = str(usage_log)
     raw_client = OpenAILLMClient()
+    if raw_client.config.model != shared_model:
+        raise ValueError(
+            f"configured model {raw_client.config.model!r} does not match "
+            f"the SQLeek comparison model {shared_model!r}"
+        )
     paper = _read_paper_data(metrics_path, bugs_path)
     temperature = float(os.environ.get("SQLEEK_COMPARISON_TEMPERATURE", "0.2"))
     rows = []
@@ -245,6 +265,14 @@ def run(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps({
         "model": raw_client.config.model,
+        "comparison_inputs": {
+            "shared_model": shared_model,
+            "risk_regions_passed_to_direct_prompt": True,
+            "algorithm_2_enabled": False,
+            "fuzzing_setup": fuzzing_setup,
+        },
+        "algorithm_2_enabled": False,
+        "fuzzing_setup": fuzzing_setup,
         "temperature": temperature,
         "candidate_limit_per_case": candidate_limit,
         "batch_size_per_model_call": batch_size,
