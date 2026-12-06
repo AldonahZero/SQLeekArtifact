@@ -1,0 +1,124 @@
+{
+  "mode": "offline_prompt_preview",
+  "llm_calls": 0,
+  "sample_count": 5,
+  "samples": [
+    {
+      "max_prompt_chars": 24000,
+      "reserved_chars": 3412,
+      "user_prompt_chars": 7587,
+      "prompt_chars": 10999,
+      "estimated_tokens_char_div_4": 2750,
+      "section_chars": {
+        "commit_message": 805,
+        "patch_diff": 1298,
+        "context_pre": 1189,
+        "context_post": 1205
+      },
+      "truncated": false,
+      "truncated_sections": [],
+      "affected_functions": [
+        "llvm_create_object_layer"
+      ],
+      "commit": "6377b17257c69c6c87b9aa1da3fac62bd91345eb",
+      "patch_feature_chars": 284,
+      "priority_function_chars": 303,
+      "system_prompt_chars": 3412
+    },
+    {
+      "max_prompt_chars": 24000,
+      "reserved_chars": 3412,
+      "user_prompt_chars": 15818,
+      "prompt_chars": 19230,
+      "estimated_tokens_char_div_4": 4808,
+      "section_chars": {
+        "commit_message": 1800,
+        "patch_diff": 4379,
+        "context_pre": 2922,
+        "context_post": 3044
+      },
+      "truncated": true,
+      "truncated_sections": [
+        "commit_message"
+      ],
+      "affected_functions": [
+        "shmem_exit",
+        "LWLockReleaseClearVar"
+      ],
+      "commit": "1943ceb38842ada55f13630f989c78184e82a397",
+      "patch_feature_chars": 851,
+      "priority_function_chars": 303,
+      "system_prompt_chars": 3412
+    },
+    {
+      "max_prompt_chars": 24000,
+      "reserved_chars": 3412,
+      "user_prompt_chars": 11313,
+      "prompt_chars": 14725,
+      "estimated_tokens_char_div_4": 3682,
+      "section_chars": {
+        "commit_message": 1800,
+        "patch_diff": 1806,
+        "context_pre": 2004,
+        "context_post": 2004
+      },
+      "truncated": true,
+      "truncated_sections": [
+        "commit_message"
+      ],
+      "affected_functions": [
+        "pgstat_get_wait_event"
+      ],
+      "commit": "d5a4856ffe1815774ba4dc46a6fa453e856f72a3",
+      "patch_feature_chars": 878,
+      "priority_function_chars": 303,
+      "system_prompt_chars": 3412
+    },
+    {
+      "max_prompt_chars": 24000,
+      "reserved_chars": 3412,
+      "user_prompt_chars": 7005,
+      "prompt_chars": 10417,
+      "estimated_tokens_char_div_4": 2605,
+      "section_chars": {
+        "commit_message": 761,
+        "patch_diff": 958,
+        "context_pre": 1084,
+        "context_post": 1116
+      },
+      "truncated": false,
+      "truncated_sections": [],
+      "affected_functions": [
+        "hstoreUniquePairs"
+      ],
+      "commit": "4a0843c539018a1aad22a3ec8209b0ff1697b65d",
+      "patch_feature_chars": 299,
+      "priority_function_chars": 303,
+      "system_prompt_chars": 3412
+    },
+    {
+      "max_prompt_chars": 24000,
+      "reserved_chars": 3412,
+      "user_prompt_chars": 14174,
+      "prompt_chars": 17586,
+      "estimated_tokens_char_div_4": 4397,
+      "section_chars": {
+        "commit_message": 450,
+        "patch_diff": 7000,
+        "context_pre": 1809,
+        "context_post": 1809
+      },
+      "truncated": true,
+      "truncated_sections": [
+        "patch_diff"
+      ],
+      "affected_functions": [
+        "pg_buffercache_numa_pages"
+      ],
+      "commit": "580b5c2f397fbb2f74c2661cfe53203ed6acead0",
+      "patch_feature_chars": 283,
+      "priority_function_chars": 303,
+      "system_prompt_chars": 3412
+    }
+  ]
+}

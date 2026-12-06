@@ -57,6 +57,12 @@ RULE_IR_OUT = OUT_DIR / "pgqs_rule_ir.json"
 
 PATCH_FEATURES = OUT_DIR / "patch_features.json"
 DB_PATHS = OUT_DIR / "db_paths.json"
+REFINED_CONTEXT = OUT_DIR / "refined_fix_context.json"
+
+try:
+    from .refined_fix_context import render_context_sections
+except ImportError:
+    from refined_fix_context import render_context_sections
 
 QUERY_LINE_LIMIT = 120
 
@@ -71,7 +77,7 @@ LLM_TIMEOUT_SECONDS = int(os.environ.get("PGQS_LLM_TIMEOUT_SECONDS", "70"))
 
 def configure_dbms(dbms: str, run_dir: Path | None = None) -> None:
     global CURRENT_DBMS, RUN_DIR, RUN_STAGE1, OUT_DIR, PATCH_FEATURES, DB_PATHS
-    global QL_OUT, SYNTH_LOG, RULE_IR_OUT
+    global QL_OUT, SYNTH_LOG, RULE_IR_OUT, REFINED_CONTEXT
 
     CURRENT_DBMS = dbms
     os.environ["SQLEEK_DBMS"] = dbms
@@ -82,6 +88,7 @@ def configure_dbms(dbms: str, run_dir: Path | None = None) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PATCH_FEATURES = OUT_DIR / "patch_features.json"
     DB_PATHS = OUT_DIR / "db_paths.json"
+    REFINED_CONTEXT = OUT_DIR / "refined_fix_context.json"
     if dbms == "postgres":
         QL_OUT = RUN_STAGE1 / "queries" / "pgqs.ql"
         SYNTH_LOG = OUT_DIR / "pgqs_synthesis_log.json"
@@ -435,7 +442,10 @@ def build_generation_prompt(
     feedback: dict | None,
     iteration: int,
     dbms: str,
-) -> str:
+    refined_context: dict | None = None,
+    return_stats: bool = False,
+    reserved_prompt_chars: int = 0,
+) -> str | tuple[str, dict]:
     top_priority = top_priority_for_prompt(priority_fns, dbms)
     dbms_notes = load_dbms_notes(dbms)
 
@@ -495,7 +505,21 @@ compile_error={str(feedback.get('compile_error', ''))[:500]}
 Previous query:
 {prev_ql}
 """
-    return base
+    prompt, stats = render_context_sections(base, refined_context, reserved_prompt_chars)
+    return (prompt, stats) if return_stats else prompt
+
+
+def build_generation_system_prompt(dbms: str) -> str:
+    try:
+        from sqleek_pipeline.llm.client import load_llm_config
+    except ImportError:
+        from ...llm.client import load_llm_config
+
+    skill_dir = load_llm_config().skill_dir
+    skill = (skill_dir / "pgqs_query_a.md").read_text(encoding="utf-8")
+    notes_path = ROOT / "sqleek_pipeline" / "llm" / "skills" / "dbms_profiles" / f"{dbms}.md"
+    dbms_notes = notes_path.read_text(encoding="utf-8") if notes_path.is_file() else ""
+    return render_generation_system_prompt(skill, dbms, dbms_notes)
 
 
 def render_generation_system_prompt(skill: str, dbms: str, dbms_notes: str) -> str:
@@ -523,10 +547,7 @@ def llm_generate_query(prompt: str, *, dbms: str = "postgres") -> tuple[bool, st
 
                 llm = OpenAILLMClient()
                 # Render DBMS-specific fields in the skill so the protocol is reusable across DBMSes.
-                skill = llm.load_skill("pgqs_query_a")
-                notes_path = ROOT / "sqleek_pipeline" / "llm" / "skills" / "dbms_profiles" / f"{dbms_name}.md"
-                dbms_notes = notes_path.read_text(encoding="utf-8") if notes_path.is_file() else ""
-                system_prompt = render_generation_system_prompt(skill, dbms_name, dbms_notes)
+                system_prompt = build_generation_system_prompt(dbms_name)
                 text = llm.complete(system_prompt, p, temperature=0.0)
                 q.put(text or "")
             except Exception as exc:  # pragma: no cover
@@ -674,12 +695,24 @@ def pgqs() -> dict:
     current_rule_candidates: list[dict] = []
     replaced_current_fix = False
 
+    try:
+        refined_context = json.loads(REFINED_CONTEXT.read_text(encoding="utf-8"))
+        if not isinstance(refined_context, dict):
+            refined_context = None
+    except (OSError, json.JSONDecodeError):
+        refined_context = None
+
+    system_prompt_chars = len(build_generation_system_prompt(CURRENT_DBMS))
     for i in range(1, K_MAX + 1):
-        prompt = build_generation_prompt(psi, priority_fns, prev_ql, feedback, i, CURRENT_DBMS)
-        print(f"[pgqs] iter={i}: calling llm", flush=True)
+        prompt, prompt_stats = build_generation_prompt(
+            psi, priority_fns, prev_ql, feedback, i, CURRENT_DBMS,
+            refined_context=refined_context, return_stats=True,
+            reserved_prompt_chars=system_prompt_chars,
+        )
+        print(f"[pgqs] iter={i}: calling llm; prompt_chars={prompt_stats['prompt_chars']} truncated={prompt_stats['truncated']}", flush=True)
         ok_llm, ql_raw = llm_generate_query(prompt, dbms=CURRENT_DBMS)
 
-        iter_log: dict = {"iteration": i, "llm_ok": ok_llm}
+        iter_log: dict = {"iteration": i, "llm_ok": ok_llm, "prompt_context": prompt_stats}
         if not ok_llm:
             iter_log["error"] = ql_raw
             iter_log["compiled"] = False

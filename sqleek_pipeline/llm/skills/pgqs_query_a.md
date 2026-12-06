@@ -9,6 +9,7 @@ You will be given:
 - DBMS: {{dbms}}
 - ψ = Extract(Δ) feature vector: A_plus, A_minus, C_plus, C_minus, G, affected_files, patch_stats
 - A small excerpt of 𝒻_T (priority function names)
+- Refined fix commit context, when available: commit message, relevant patch hunks, and pre/post source excerpts for affected functions
 - Optional feedback from previous iteration (score / false positives)
 
 Optional (may be empty):

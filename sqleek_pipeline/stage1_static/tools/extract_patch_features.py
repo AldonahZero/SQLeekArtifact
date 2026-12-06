@@ -193,6 +193,15 @@ def main() -> dict:
     psi = extract(patch, fix_id=fix_id)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(psi, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if args.commit is not None:
+        try:
+            from .refined_fix_context import build_refined_fix_context
+        except ImportError:
+            from refined_fix_context import build_refined_fix_context
+        refined_context = build_refined_fix_context(args.repo, args.commit)
+        context_path = OUT.parent / "refined_fix_context.json"
+        context_path.write_text(json.dumps(refined_context, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"[extract_patch_features] wrote {context_path}")
     print(f"[extract_patch_features] wrote {OUT}")
     print(f"[extract_patch_features] A_plus={len(psi['A_plus'])} A_minus={len(psi['A_minus'])} C_plus={len(psi['C_plus'])} G={psi['G']!r}")
     return psi
