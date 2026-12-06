@@ -58,6 +58,8 @@ RULE_IR_OUT = OUT_DIR / "pgqs_rule_ir.json"
 PATCH_FEATURES = OUT_DIR / "patch_features.json"
 DB_PATHS = OUT_DIR / "db_paths.json"
 
+QUERY_LINE_LIMIT = 120
+
 # Hyperparameters (can be overridden via env)
 W1 = float(os.environ.get("PGQS_W1", "0.3"))
 W2 = float(os.environ.get("PGQS_W2", "0.3"))
@@ -460,7 +462,7 @@ Prefer reporting sites whose enclosing function is in 𝒻_T (high priority). Ex
 - Must compile with CodeQL C/C++ packs (import cpp).
 - Start with a CodeQL metadata block containing @name, @description, @kind problem, @problem.severity, and @id.
 - Output: (element, message, …) compatible with codeql database analyze --format=csv.
-- Keep under 120 lines.
+- Keep the query under {QUERY_LINE_LIMIT} lines.
 
 ## Structured rule output
 Return one JSON object:
@@ -496,6 +498,14 @@ Previous query:
     return base
 
 
+def render_generation_system_prompt(skill: str, dbms: str, dbms_notes: str) -> str:
+    return (
+        skill.replace("{{dbms}}", dbms)
+        .replace("{{query_line_limit}}", str(QUERY_LINE_LIMIT))
+        .replace("{{dbms_notes}}", dbms_notes)
+    )
+
+
 def llm_generate_query(prompt: str, *, dbms: str = "postgres") -> tuple[bool, str]:
     """
     Generate a structured rule envelope using the shared LLM client.
@@ -516,9 +526,7 @@ def llm_generate_query(prompt: str, *, dbms: str = "postgres") -> tuple[bool, st
                 skill = llm.load_skill("pgqs_query_a")
                 notes_path = ROOT / "sqleek_pipeline" / "llm" / "skills" / "dbms_profiles" / f"{dbms_name}.md"
                 dbms_notes = notes_path.read_text(encoding="utf-8") if notes_path.is_file() else ""
-                system_prompt = (
-                    skill.replace("{{dbms}}", dbms_name).replace("{{dbms_notes}}", dbms_notes)
-                )
+                system_prompt = render_generation_system_prompt(skill, dbms_name, dbms_notes)
                 text = llm.complete(system_prompt, p, temperature=0.0)
                 q.put(text or "")
             except Exception as exc:  # pragma: no cover

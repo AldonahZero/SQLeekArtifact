@@ -22,7 +22,7 @@ function families, metadata objects, sink patterns, and precision constraints.
 - Must compile with CodeQL for C/C++:
   - `import cpp`
 - Use `@kind problem` and include a message string in the second column.
-- Keep the query under ~140 lines.
+- Keep the query under {{query_line_limit}} lines.
 - Do NOT reference crash stacks, file/line constants, or bug IDs in the query logic.
 - The query must not "invent" call chains; it only matches local code patterns.
 - Keep the predicate IR to at most 8 distinct local variables.
