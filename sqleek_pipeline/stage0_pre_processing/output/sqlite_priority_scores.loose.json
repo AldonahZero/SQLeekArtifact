@@ -48262,7 +48262,7 @@
   "inputs": {
     "coverage_source": "heuristic path coverage (see path_coverage / coverage_source per function)",
     "defect_corpus": [],
-    "message_regex": "fix|crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt|wrong result",
+    "message_regex": "crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt",
     "ranking_tuning": {
       "tie_break_scale": 1.5e-05,
       "type_io_intrinsic": "record_out / *to_cstring +0.0012; record_*_out +0.00035; text* I/O +0.0002"

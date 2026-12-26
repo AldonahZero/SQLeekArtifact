@@ -10,7 +10,7 @@ field_budgets:
   snippet: 600
 prototypes_version: v1
 title_patterns:
-  - 'fix|crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt|wrong result'
+  - 'crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt'
 diff_rules:
   null: '\b(?:null|nullptr|isnull|is_null|unlikely_null)\b'
   bounds: '\b(?:bounds|length|len|size|index|offset|limit)\b.*(?:[<>]=?|==|!=)|(?:[<>]=?|==|!=).*\b(?:bounds|length|len|size|index|offset|limit)\b'

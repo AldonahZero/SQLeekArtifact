@@ -43,18 +43,21 @@ def infer_sql_template(
         if request_state_ops:
             system_prompt += (
                 "\n\nAdditionally return a JSON field state_ops alongside the unchanged SQL template: "
-                "an array of objects {id, op_type, object_key, func, line, evidence, sql_stmt_index, "
-                "sql_placeholder, depends_on, dependency_evidence}. "
-                "op_type must be Establish, Mutate, Invalidate, or Reuse. Use a source line number and "
-                "quote one exact source-code line as evidence from the supplied source context. "
+                "an array of objects {id, path_id, op_type, object_key, object_aliases, alias_evidence, func, line, evidence, sql_stmt_index, "
+                "sql_placeholder, depends_on, dependency_evidence, order_evidence}. "
+                "op_type must be Establish, Mutate, Invalidate, or Reuse. path_id identifies one complete alternative lifecycle path; use a distinct path_id for each alternative or conflicting order. "
+                "object_key must name the source-level lookup key, preserving field and pointer distinctions. object_aliases may list only aliases supported by alias_evidence entries of {func, line, evidence}, each quoting an exact supplied source line. "
+                "Use a source line number and quote one exact source-code line as evidence from the supplied source context. "
                 "sql_stmt_index is the 1-based statement number in the SQL template. sql_placeholder is "
                 "the name inside braces of the SQL template object representing the same object; use an "
                 "empty string if no single placeholder identifies it. For every Reuse operation, "
                 "depends_on must list IDs of preceding Mutate or Invalidate operations on the same object "
                 "whose state it reads. dependency_evidence must be an array of {func, line, evidence} "
-                "entries quoting exact source lines that show this read-after-update dependency. Do not "
-                "infer StateDependent from statement order alone. If the dependency cannot be grounded, "
-                "omit the Reuse operation or return state_ops as an empty array. Do not change the SQL template."
+                "entries quoting exact source lines from both the referenced Mutate/Invalidate operation functions "
+                "and the Reuse operation function that support this read-after-update dependency. order_evidence "
+                "must be an array of {func, line, evidence} entries quoting exact source lines from that operation's "
+                "own function that support its lifecycle role. "
+                "Do not infer StateDependent from statement order alone or Precedes from SQL order alone. If an alternative path has a conflicting order, return it under its own path_id so it can be checked independently. If a dependency cannot be grounded, omit that operation or return state_ops as an empty array. Do not change the SQL template."
             )
         text = client.complete(system_prompt, "", temperature=0.2)
     except Exception as e:

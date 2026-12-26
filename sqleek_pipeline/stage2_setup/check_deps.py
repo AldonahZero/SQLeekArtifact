@@ -14,8 +14,43 @@ LIFECYCLE = ("Establish", "Mutate", "Invalidate", "Reuse")
 
 
 def normalize_object_key(value: Any) -> str:
-    # This is deliberately lexical: aliases are not resolved and remain distinct.
-    return re.sub(r"\s+", "", str(value or "")).replace("->", "").replace(".", "").lower()
+    return re.sub(r"\s+", "", str(value or "")).lower()
+
+
+def _object_alias_keys(
+    op: Mapping[str, Any], contexts: Mapping[str, str]
+) -> tuple[set[str], list[str]]:
+    primary = normalize_object_key(op.get("object_key"))
+    aliases = op.get("object_aliases") or []
+    if not isinstance(aliases, list):
+        return {primary} if primary else set(), ["object_aliases_not_array"]
+    evidence = op.get("alias_evidence") or []
+    if not isinstance(evidence, list):
+        return {primary} if primary else set(), ["alias_evidence_not_array"]
+    grounded_text = []
+    for row in evidence:
+        if not isinstance(row, dict):
+            continue
+        try:
+            line = int(row.get("line", 0))
+        except (TypeError, ValueError):
+            continue
+        quote = str(row.get("evidence") or "").strip()
+        context = _context_for_op(row, contexts)
+        if quote and quote in _numbered_window(context, line):
+            grounded_text.append(re.sub(r"\s+", "", quote).lower())
+    joined = "\n".join(grounded_text)
+    errors = []
+    keys = {primary} if primary else set()
+    for alias in aliases:
+        key = normalize_object_key(alias)
+        if not key or key not in joined:
+            errors.append("object_alias_not_supported_by_grounded_source_evidence")
+        else:
+            keys.add(key)
+    if aliases and not grounded_text:
+        errors.append("object_alias_evidence_missing_or_ungrounded")
+    return keys, errors
 
 
 def split_sql_statements(sql: str) -> list[str]:
@@ -76,6 +111,26 @@ def _numbered_window(snippet: str, line: int, radius: int = 2) -> list[str]:
     return numbered
 
 
+def _grounded_evidence_functions(rows: Any, contexts: Mapping[str, str]) -> set[str]:
+    """Return functions whose quoted evidence is present near its reported line."""
+    grounded = set()
+    if not isinstance(rows, list):
+        return grounded
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fn = str(row.get("func") or "").strip()
+        try:
+            line = int(row.get("line", 0))
+        except (TypeError, ValueError):
+            continue
+        quote = str(row.get("evidence") or "").strip()
+        context = _context_for_op(row, contexts)
+        if fn and line > 0 and quote and quote in _numbered_window(context, line):
+            grounded.add(fn)
+    return grounded
+
+
 def validate_state_ops(
     state_ops: Any,
     source_contexts: Mapping[str, str],
@@ -107,18 +162,29 @@ def validate_state_ops(
         if not line or not window or not evidence or evidence not in window:
             reasons.append("grounding_evidence_not_in_source_line_plus_minus_2")
         normalized = normalize_object_key(op.get("object_key"))
-        # Check the last identifier component in the operation's own source context.
-        ident = re.split(r"->|\.|\s+", str(op.get("object_key") or "").strip())[-1].strip().lower()
-        identifier_present = bool(normalized and ident and re.search(rf"\b{re.escape(ident)}\b", ctx, re.I))
+        alias_keys, alias_reasons = _object_alias_keys(op, source_contexts)
+        reasons.extend(alias_reasons)
+        # Check the source-level lookup key in the operation's own source context.
+        key_identifiers = [
+            token.lower() for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(op.get("object_key") or ""))
+        ]
+        key_identifiers = list(dict.fromkeys(key_identifiers))
+        identifier_present = bool(
+            normalized and key_identifiers
+            and all(re.search(rf"\b{re.escape(token)}\b", ctx, re.I) for token in key_identifiers)
+        )
         object_reason = None if identifier_present else "object_key_identifier_absent_from_operation_source"
         result["object_key_checks"].append({
             "check": "ObjectKeyInSource", "op_id": op.get("id"),
-            "object_key_normalized": normalized, "accepted": identifier_present, "reason": object_reason,
+            "object_key_normalized": normalized, "alias_keys": sorted(alias_keys),
+            "accepted": identifier_present and not alias_reasons,
+            "reason": object_reason or alias_reasons or None,
         })
         if object_reason:
             reasons.append(object_reason)
         kind = str(op.get("op_type") or "")
         if kind not in LIFECYCLE: reasons.append("unknown_op_type")
+        path_id = str(op.get("path_id") or "default").strip()
         try: stmt_index = int(op.get("sql_stmt_index", 0))
         except (TypeError, ValueError): stmt_index = 0
         index_valid = 1 <= stmt_index <= len(statements)
@@ -136,20 +202,22 @@ def validate_state_ops(
             elif index_valid and not re.search(rf"\{{{re.escape(sql_placeholder)}\}}", statements[stmt_index - 1]):
                 reasons.append("sql_placeholder_not_in_indexed_statement")
         checked = {"index": index, "id": op.get("id"), "op_type": kind, "func": op.get("func"),
-                   "line": line, "sql_stmt_index": stmt_index, "object_key_normalized": normalized,
+                   "line": line, "sql_stmt_index": stmt_index, "path_id": path_id,
+                   "object_key_normalized": normalized, "alias_keys": sorted(alias_keys),
                    "grounding": not any(r.startswith("grounding") for r in reasons),
                    "same_object_lexical": not any(r.startswith("object_key") for r in reasons),
                    "precedes": index_valid, "accepted": not reasons, "reasons": reasons}
         result["checks"].append(checked)
         all_pair_ops.append({
             "op": op, "normalized": normalized, "identifier_present": identifier_present,
-            "statement_index": stmt_index, "check": checked,
+            "statement_index": stmt_index, "path_id": path_id, "alias_keys": alias_keys,
+            "check": checked,
         })
         if reasons: result["rejected"].append(checked)
         else:
             accepted.append({**op, "sql_placeholder": sql_placeholder,
-                             "_normalized_object_key": normalized, "_source_context": ctx,
-                             "_stmt_index": stmt_index})
+                             "_normalized_object_key": normalized, "_alias_keys": alias_keys,
+                             "_source_context": ctx, "_stmt_index": stmt_index})
     # Check reference and evidence, object identity, and edge order separately.
     op_by_id = {
         str(item["op"].get("id")): item
@@ -172,25 +240,20 @@ def validate_state_ops(
         elif not mutation_refs:
             reasons.append("state_dependency_mutation_reference_missing")
         evidence_rows = op.get("dependency_evidence")
-        if not isinstance(evidence_rows, list) or not evidence_rows:
+        grounded_dependency_funcs = _grounded_evidence_functions(evidence_rows, source_contexts)
+        expected_dependency_funcs = {
+            str(op_by_id[str(ref)]["op"].get("func") or "").strip()
+            for ref in dependencies if str(ref) in op_by_id
+            and op_by_id[str(ref)]["op"].get("op_type") in ("Mutate", "Invalidate")
+        }
+        expected_dependency_funcs.discard("")
+        reuse_func = str(op.get("func") or "").strip()
+        if reuse_func:
+            expected_dependency_funcs.add(reuse_func)
+        if not evidence_rows:
             reasons.append("state_dependency_source_evidence_missing")
-        else:
-            evidence_valid = False
-            for evidence_row in evidence_rows:
-                if not isinstance(evidence_row, dict):
-                    continue
-                line_text = str(evidence_row.get("evidence") or "").strip()
-                try:
-                    line_number = int(evidence_row.get("line", 0))
-                except (TypeError, ValueError):
-                    line_number = 0
-                context = _context_for_op(evidence_row, source_contexts)
-                window = _numbered_window(context, line_number)
-                if line_text and line_text in window:
-                    evidence_valid = True
-                    break
-            if not evidence_valid:
-                reasons.append("state_dependency_source_evidence_not_grounded")
+        elif not expected_dependency_funcs.issubset(grounded_dependency_funcs):
+            reasons.append("state_dependency_evidence_must_cover_mutation_and_reuse_sources")
         check = {
             "check": "StateDependent",
             "op_id": op.get("id"),
@@ -201,8 +264,20 @@ def validate_state_ops(
         result["dependency_checks"].append(check)
         failed = [check] if reasons else []
         same_object_refs = [
-            ref for ref in mutation_refs if item["normalized"] and ref["normalized"] == item["normalized"]
+            ref for ref in mutation_refs
+            if item["alias_keys"] & ref["alias_keys"]
+            and item["path_id"] == ref["path_id"]
         ]
+        cross_path_refs = [
+            ref for ref in mutation_refs
+            if item["alias_keys"] & ref["alias_keys"]
+            and item["path_id"] != ref["path_id"]
+        ]
+        if cross_path_refs:
+            reasons.append("state_dependency_crosses_alternative_paths")
+            check["accepted"] = False
+            check["reason"] = reasons
+            failed.append(check)
         if mutation_refs:
             same = bool(same_object_refs)
             identity = {
@@ -232,18 +307,47 @@ def validate_state_ops(
             operation["reasons"].extend(reasons)
             operation["reasons"].extend(row["reason"] for row in failed if row is not check)
 
-    # SameObject is a pairwise lexical check; aliases are intentionally not modeled.
+    for item in all_pair_ops:
+        op = item["op"]
+        rows = op.get("order_evidence")
+        op_func = str(op.get("func") or "").strip()
+        grounded = bool(op_func and op_func in _grounded_evidence_functions(rows, source_contexts))
+        item["check"]["source_order_grounded"] = grounded
+        if not grounded:
+            item["check"]["accepted"] = False
+            item["check"]["reasons"].append("source_order_evidence_not_grounded")
+            if item["check"] not in result["rejected"]:
+                result["rejected"].append(item["check"])
+
     for a, b in itertools.combinations(all_pair_ops, 2):
-        same = bool(a["normalized"] and a["normalized"] == b["normalized"]
+        same = bool(a["alias_keys"] & b["alias_keys"]
                     and a["identifier_present"] and b["identifier_present"])
         result["pair_checks"].append({"op_i": a["op"].get("id"), "op_j": b["op"].get("id"),
             "same_object_lexical": same, "accepted": same,
             "reason": None if same else "normalized_object_key_differs_or_identifier_missing"})
-    # Precedes is hard-coded using SQL statement order, never LLM or callchain order.
-    objkeys = sorted({x["_normalized_object_key"] for x in accepted})
+    parent: dict[str, str] = {}
+    def find_key(key: str) -> str:
+        parent.setdefault(key, key)
+        if parent[key] != key:
+            parent[key] = find_key(parent[key])
+        return parent[key]
+    for item in accepted:
+        keys = sorted(k for k in item.get("_alias_keys", []) if k)
+        if not keys:
+            keys = [item["_normalized_object_key"]]
+        roots = [find_key(k) for k in keys]
+        root = min(roots)
+        for candidate in keys:
+            parent[find_key(candidate)] = root
+    path_keys = sorted({
+        (find_key(k), str(x.get("path_id") or "default"))
+        for x in accepted for k in (x.get("_alias_keys") or {x["_normalized_object_key"]})
+    })
     complete_paths = []
-    for key in objkeys:
-        group = [x for x in accepted if x["_normalized_object_key"] == key]
+    for key, path_id in path_keys:
+        group = [x for x in accepted
+                 if find_key(next(iter(x.get("_alias_keys") or {x["_normalized_object_key"]}))) == key
+                 and str(x.get("path_id") or "default") == path_id]
         est = [x["_stmt_index"] for x in group if x.get("op_type") == "Establish"]
         mut = [x["_stmt_index"] for x in group if x.get("op_type") in {"Mutate", "Invalidate"}]
         reuse = [x["_stmt_index"] for x in group if x.get("op_type") == "Reuse"]
@@ -255,14 +359,19 @@ def validate_state_ops(
             for check in valid_dependencies
         )
         if est and mut and reuse and group_has_dependency:
-            complete_paths.append(key)
+            complete_paths.append({"object_key": key, "path_id": path_id,
+                                   "operation_ids": [str(x.get("id")) for x in group]})
         valid = not ((est and mut and max(est) >= min(mut)) or
                      (mut and reuse and max(mut) >= min(reuse)) or
                      (est and reuse and max(est) >= min(reuse)))
-        order_check = {"check": "Precedes", "object_key_normalized": key,
+        source_order_grounded = all(x["check"].get("source_order_grounded") for x in group)
+        valid = valid and source_order_grounded
+        order_check = {"check": "Precedes", "object_key_normalized": key, "path_id": path_id,
+                       "source_order_grounded": source_order_grounded,
             "establish_stmt_indices": est, "mutate_invalidate_stmt_indices": mut,
             "reuse_stmt_indices": reuse, "accepted": valid,
-            "reason": None if valid else "lifecycle_order_must_be_establish_then_mutate_invalidate_then_reuse"}
+            "reason": None if valid else ("source_order_evidence_not_grounded" if not source_order_grounded
+                                           else "lifecycle_order_must_be_establish_then_mutate_invalidate_then_reuse")}
         result["checks"].append(order_check)
         result["order_checks"].append(order_check)
         if not valid:
@@ -272,7 +381,8 @@ def validate_state_ops(
                     item["precedes"] = False; item["accepted"] = False
                     item["reasons"].append("lifecycle_order_violation")
                     if item not in result["rejected"]: result["rejected"].append(item)
-            accepted = [x for x in accepted if x["_normalized_object_key"] != key]
+            accepted = [x for x in accepted if not (x["_normalized_object_key"] == key
+                         and str(x.get("path_id") or "default") == path_id)]
     result["same_object_paths"] = complete_paths
     lifecycle_by_key: dict[str, set[str]] = {}
     for item in all_pair_ops:

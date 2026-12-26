@@ -555,7 +555,7 @@ STATEFUL_SQL_TOKENS = {
     "transaction",
     "portal",
 }
-FIX_RE = re.compile(r"fix|crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt|wrong result", re.I)
+FIX_RE = re.compile(r"crash|overflow|null|segfault|CVE|rowtype|tupdesc|use-after-free|assert|corrupt", re.I)
 IDENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 STACK_FRAME_RE = re.compile(
     r"#\d+\s+.*?\bin\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s+at\s+([A-Za-z0-9_./+-]+\.(?:c|cc|cpp|cxx|h|hpp|hh)):(\d+)"
